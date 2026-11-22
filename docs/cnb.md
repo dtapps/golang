@@ -20,6 +20,7 @@
 | `.cnb/annotation-gio.json`    | gio 构建元数据（`.gitignore` 已排除）                                                                                                                                                   |
 | `.cnb/annotation-nsgo.json`   | nsgo 构建元数据（`.gitignore` 已排除）                                                                                                                                                  |
 | `.cnb/annotation-viva.json`   | viva 构建元数据（`.gitignore` 已排除）                                                                                                                                                  |
+| `.cnb/annotation-asuka.json`  | asuka 构建元数据（`.gitignore` 已排除）                                                                                                                                                 |
 | `.cnb/security/`              | 代码扫描配置                                                                                                                                                                            |
 
 GitHub 与 GitLab 侧各有一份对应的实现（`.github/`、`.gitlab/`），三边不互相引用，见文末「跨平台同步」。
@@ -37,7 +38,7 @@ CNB 在构建环境里注入一组内置变量（[官方文档](https://docs.cnb
 | `CNB_COMMIT`              | 写进 OCI `revision` 标签                    |
 | `CNB_REPO_URL_HTTPS`      | 写进 OCI `source` / `url` 标签              |
 
-拼装规则（`.cnb/scripts/build-golang.sh` / `build-fnpack.sh` / `build-wails3.sh` / `build-wails2.sh` / `build-fyne.sh` / `build-mygo.sh` / `build-gio.sh` / `build-nsgo.sh` / `build-viva.sh`）：
+拼装规则（`.cnb/scripts/build-golang.sh` / `build-fnpack.sh` / `build-wails3.sh` / `build-wails2.sh` / `build-fyne.sh` / `build-mygo.sh` / `build-gio.sh` / `build-nsgo.sh` / `build-viva.sh` / `build-asuka.sh`）：
 
 ```sh
 IMAGE="${CNB_DOCKER_REGISTRY}/${CNB_REPO_SLUG_LOWERCASE}"          # golang
@@ -49,37 +50,40 @@ MYGO_IMAGE="${IMAGE}/mygo"                                         # golang/mygo
 GIO_IMAGE="${IMAGE}/gio"                                           # golang/gio
 NSGO_IMAGE="${IMAGE}/nsgo"                                         # golang/nsgo
 VIVA_IMAGE="${IMAGE}/viva"                                         # golang/viva
+ASUKA_IMAGE="${IMAGE}/asuka"                                       # golang/asuka
 ```
 
 所以文档里出现的 `docker.cnb.cool/dtapp/golang` 只是**本仓库当前的实际值**，不是脚本里写死的常量。fork 或改名后自动跟着变。
 
 ## 触发矩阵
 
-| 事件                                | 定义位置                                                            | 产物                                                                                   |
-|-------------------------------------|---------------------------------------------------------------------|----------------------------------------------------------------------------------------|
-| `'crontab: 5 0 * * *'`              | `.cnb/workflows/build-golang.yml` 的 `main`                         | 每天 00:05 构建 golang；不传 version                                                   |
-| `'crontab: 5 3 * * *'`              | `.cnb/workflows/build-fnpack.yml` 的 `main`                         | 每天 03:05 构建 fnpack（用 00:05 的基础镜像）                                          |
-| `'crontab: 5 4 * * *'`              | `.cnb/workflows/build-wails3.yml` 的 `main`                         | 每天 04:05 构建 wails3（用 00:05 的基础镜像）                                          |
-| wails2 定时（暂时停用）             | `.cnb/workflows/build-wails2.yml` 的注释块                          | wails2 的定时任务暂时停用，仅手动按钮触发，见 [维护 — 日常构建](golang/maintenance.md) |
-| `'crontab: 5 6 * * *'`              | `.cnb/workflows/build-fyne.yml` 的 `main`                           | 每天 06:05 构建 fyne（用 00:05 的基础镜像）                                            |
-| `'crontab: 5 7 * * *'`              | `.cnb/workflows/build-mygo.yml` 的 `main`                           | 每天 07:05 构建 mygo（用 00:05 的基础镜像）                                            |
-| `'crontab: 5 8 * * *'`              | `.cnb/workflows/build-gio.yml` 的 `main`                            | 每天 08:05 构建 gio（用 00:05 的基础镜像）                                             |
-| `'crontab: 5 9 * * *'`              | `.cnb/workflows/build-nsgo.yml` 的 `main`                           | 每天 09:05 构建 nsgo（用 00:05 的基础镜像）                                            |
-| `'crontab: 5 10 * * *'`             | `.cnb/workflows/build-viva.yml` 的 `main`                           | 每天 10:05 构建 viva（用 00:05 的基础镜像）                                            |
-| `'crontab: 5 11 * * *'`             | `.cnb/workflows/build-asuka.yml` 的 `main`                          | 每天 11:05 构建 asuka（用 00:05 的基础镜像）                                           |
-| `web_trigger_build_golang`          | `.cnb/workflows/build-golang.yml`                                   | 手动构建 golang，可传 `version`                                                        |
-| `web_trigger_build_fnpack`          | `.cnb/workflows/build-fnpack.yml`                                   | 手动构建 fnpack，可传 `version` / `fnpack_version`                                     |
-| `web_trigger_build_wails3`          | `.cnb/workflows/build-wails3.yml`                                   | 手动构建 wails3，可传 `version` / `wails3_version`                                     |
-| `web_trigger_build_wails2`          | `.cnb/workflows/build-wails2.yml`                                   | 手动构建 wails2，可传 `version` / `wails2_version`                                     |
-| `web_trigger_build_fyne`            | `.cnb/workflows/build-fyne.yml`                                     | 手动构建 fyne，可传 `version` / `fyne_version`                                         |
-| `web_trigger_build_mygo`            | `.cnb/workflows/build-mygo.yml`                                     | 手动构建 mygo，可传 `version` / `mygo_version` / `bun_version`                         |
-| `web_trigger_build_gio`             | `.cnb/workflows/build-gio.yml`                                      | 手动构建 gio，可传 `version` / `gio_version`                                           |
-| `web_trigger_build_nsgo`            | `.cnb/workflows/build-nsgo.yml`                                     | 手动构建 nsgo，可传 `version` / `nsgo_version`                                         |
-| `web_trigger_build_viva`            | `.cnb/workflows/build-viva.yml`                                     | 手动构建 viva，可传 `version` / `viva_version`                                         |
-| `web_trigger_build_asuka`           | `.cnb/workflows/build-asuka.yml`                                    | 手动构建 asuka，可传 `version` / `asuka_version`                                       |
-| `push`                              | `.cnb/workflows/{sca,knowledge-base}.yml`                           | SCA 报告、知识库索引                                                                   |
-| `pull_request`                      | `.cnb/workflows/{code-review,cnb-sechook,code-security-config}.yml` | PR 评论、敏感信息统计、配置校验                                                        |
-| `tag_push` / `web_trigger_codewiki` | `.cnb/workflows/codewiki.yml`                                       | Code Wiki                                                                              |
+| 事件                                                                             | 定义位置                                                            | 产物                                                                                   |
+|----------------------------------------------------------------------------------|---------------------------------------------------------------------|----------------------------------------------------------------------------------------|
+| `'crontab: 5 0 * * *'`                                                           | `.cnb/workflows/build-golang.yml` 的 `main`                         | 每天 00:05 构建 golang；不传 version                                                   |
+| `'crontab: 5 3 * * *'`                                                           | `.cnb/workflows/build-fnpack.yml` 的 `main`                         | 每天 03:05 构建 fnpack（用 00:05 的基础镜像）                                          |
+| `'crontab: 5 4 * * *'`                                                           | `.cnb/workflows/build-wails3.yml` 的 `main`                         | 每天 04:05 构建 wails3（用 00:05 的基础镜像）                                          |
+| wails2 定时（暂时停用）                                                          | `.cnb/workflows/build-wails2.yml` 的注释块                          | wails2 的定时任务暂时停用，仅手动按钮触发，见 [维护 — 日常构建](golang/maintenance.md) |
+| `'crontab: 5 6 * * *'`                                                           | `.cnb/workflows/build-fyne.yml` 的 `main`                           | 每天 06:05 构建 fyne（用 00:05 的基础镜像）                                            |
+| `'crontab: 5 7 * * *'`                                                           | `.cnb/workflows/build-mygo.yml` 的 `main`                           | 每天 07:05 构建 mygo（用 00:05 的基础镜像）                                            |
+| `'crontab: 5 8 * * *'`                                                           | `.cnb/workflows/build-gio.yml` 的 `main`                            | 每天 08:05 构建 gio（用 00:05 的基础镜像）                                             |
+| `'crontab: 5 9 * * *'`                                                           | `.cnb/workflows/build-nsgo.yml` 的 `main`                           | 每天 09:05 构建 nsgo（用 00:05 的基础镜像）                                            |
+| `'crontab: 5 10 * * *'`                                                          | `.cnb/workflows/build-viva.yml` 的 `main`                           | 每天 10:05 构建 viva（用 00:05 的基础镜像）                                            |
+| `'crontab: 5 11 * * *'`                                                          | `.cnb/workflows/build-asuka.yml` 的 `main`                          | 每天 11:05 构建 asuka（用 00:05 的基础镜像）                                           |
+| `web_trigger_build_golang`                                                       | `.cnb/workflows/build-golang.yml`                                   | 手动构建 golang，可传 `version`                                                        |
+| `web_trigger_build_fnpack`                                                       | `.cnb/workflows/build-fnpack.yml`                                   | 手动构建 fnpack，可传 `version` / `fnpack_version`                                     |
+| `web_trigger_build_wails3`                                                       | `.cnb/workflows/build-wails3.yml`                                   | 手动构建 wails3，可传 `version` / `wails3_version`                                     |
+| `web_trigger_build_wails2`                                                       | `.cnb/workflows/build-wails2.yml`                                   | 手动构建 wails2，可传 `version` / `wails2_version`                                     |
+| `web_trigger_build_fyne`                                                         | `.cnb/workflows/build-fyne.yml`                                     | 手动构建 fyne，可传 `version` / `fyne_version`                                         |
+| `web_trigger_build_mygo`                                                         | `.cnb/workflows/build-mygo.yml`                                     | 手动构建 mygo，可传 `version` / `mygo_version` / `bun_version`                         |
+| `web_trigger_build_gio`                                                          | `.cnb/workflows/build-gio.yml`                                      | 手动构建 gio，可传 `version` / `gio_version`                                           |
+| `web_trigger_build_nsgo`                                                         | `.cnb/workflows/build-nsgo.yml`                                     | 手动构建 nsgo，可传 `version` / `nsgo_version`                                         |
+| `web_trigger_build_viva`                                                         | `.cnb/workflows/build-viva.yml`                                     | 手动构建 viva，可传 `version` / `viva_version`                                         |
+| `web_trigger_build_asuka`                                                        | `.cnb/workflows/build-asuka.yml`                                    | 手动构建 asuka，可传 `version` / `asuka_version`                                       |
+| `push`                                                                           | `.cnb/workflows/{sca,knowledge-base}.yml`                           | SCA 报告、知识库索引                                                                   |
+| `pull_request`                                                                   | `.cnb/workflows/{code-review,cnb-sechook,code-security-config}.yml` | PR 评论、敏感信息统计、配置校验                                                        |
+| `tag_push` / `web_trigger_codewiki`                                              | `.cnb/workflows/codewiki.yml`                                       | Code Wiki                                                                              |
+| `tag_push`                                                                       | `.cnb/workflows/knowledge-base.yml`                                 | 知识库索引（与 `push` 同一份 `cnbcool/knowledge-base` stage）                          |
+| `issue.open` / `issue.close` / `issue.reopen` / `issue.update` / `issue.comment` | `.cnb/workflows/knowledge-base.yml`                                 | 知识库同步 Issue（`type: knowledge:update`，`issueSyncEnabled: true`）                 |
 
 定时任务在各 `build-*.yml` 的 `main` 键下声明，所以只对默认分支生效；时间按 `Asia/Shanghai` 解释。每份 workflow 用单文件 YAML 锚点（`.build_<镜像>: &build_<镜像>`）让 cron 与手动按钮共用同一份 job 定义——CNB 的锚点不支持跨文件，所以锚点必须和事件写在同一个文件里。
 
@@ -98,6 +102,7 @@ VIVA_IMAGE="${IMAGE}/viva"                                         # golang/viva
 | 打包 Golang + gio 镜像（多架构）    | `web_trigger_build_gio`    | owner / master / developer | `version`：同上；`gio_version`：留空 / v0.10.3 / 0.10.3                             |
 | 打包 Golang + nsgo 镜像（多架构）   | `web_trigger_build_nsgo`   | owner / master / developer | `version`：同上；`nsgo_version`：留空 / v0.0.0-20251115000000-abcdef123456          |
 | 打包 Golang + viva 镜像（多架构）   | `web_trigger_build_viva`   | owner / master / developer | `version`：同上；`viva_version`：留空 / v0.6.4 / 0.6.4                              |
+| 打包 Golang + asuka 镜像（多架构）  | `web_trigger_build_asuka`  | owner / master / developer | `version`：同上；`asuka_version`：留空 / v0.1.1 / 0.1.1                             |
 | 生成 Code Wiki                      | `web_trigger_codewiki`     | owner / master / developer | 无                                                                                  |
 
 `version` 留空表示使用 Dockerfile 的 `GO_VERSION`。fnpack / wails3 按钮都要求对应版本的基础镜像已经推送。`fnpack_version` 留空表示使用 Dockerfile 的 `FNPACK_VERSION`（当前 `1.2.3`，上游没有 latest 查询接口，暂作为最新版本）；`wails3_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/wailsapp/wails/v3@latest`，例如 `v3.1.0`），解析失败时回退 `latest` 交给 `go install`。
@@ -113,6 +118,8 @@ gio 按钮同样要求对应版本的基础镜像已经推送；`gio_version` �
 nsgo 按钮同样要求对应版本的基础镜像已经推送；`nsgo_version` 留空表示解析上游最新版本（`go list -m github.com/nsgo-dev/nsgo@latest`；上游无 tag，得到的是伪版本，例如 `v0.0.0-20251115000000-abcdef123456`），解析失败时回退 `latest` 交给 `go install`。模块路径是 `github.com/nsgo-dev/nsgo`（`github.com/oneo-me/nsgo` 会重定向到这里）。镜像装 GTK4 / WebKitGTK 6.0 / GStreamer 开发包与无头运行库，Linux 后端纯 Go、运行期 `dlopen`，编译应用不需要额外 build tag。
 
 viva 按钮同样要求对应版本的基础镜像已经推送；`viva_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/vivaui/viva@latest`，例如 `v0.6.4`），解析失败时回退 `latest` 交给 `go install`。镜像装 XCB / Vulkan 开发包与无头运行库，另带 GTK3 / WebKit2GTK 4.1（可选的 `vivagtk` 构建标记用）；Linux 默认后端是 XCB + Vulkan，编译应用不需要额外 build tag。它的定时排在 nsgo（09:05）之后 1 小时，即 10:05，距基座已过十小时，脚本按常规最多等基座 5 分钟。
+
+asuka 按钮同样要求对应版本的基础镜像已经推送；`asuka_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/egoist/asuka@latest`，例如 `v0.1.1`），解析失败时回退 `ASUKA_FALLBACK_VERSION`（`v0.1.0`）交给 `go install`；装不上时脚本还会自动降一个 patch 版本重试一次（只降一次），细节见 [asuka/README.md](asuka/README.md)。镜像装 GTK4 / libadwaita 开发包与无头运行库，编译 Linux 桌面应用不需要额外 build tag；asuka 是 pre-1.0 的实验项目、没有 `version` 子命令，冒烟用 `asuka --help`。它的定时排在 viva（10:05）之后 1 小时，即 11:05，是最后一个变体，距基座已过十一小时。
 
 ## imports 与脚本执行
 
@@ -130,13 +137,13 @@ stages:
 
 ## 元数据
 
-构建脚本分别写 `.cnb/annotation.json`（golang）、`.cnb/annotation-fnpack.json`（fnpack）、`.cnb/annotation-wails3.json`（wails3）、`.cnb/annotation-wails2.json`（wails2）、`.cnb/annotation-fyne.json`（fyne）、`.cnb/annotation-mygo.json`（mygo）、`.cnb/annotation-gio.json`（gio）、`.cnb/annotation-nsgo.json`（nsgo）与 `.cnb/annotation-viva.json`（viva），再由 `cnbcool/annotations` 写成 commit 元数据。README 徽章从下面这种地址读取：
+构建脚本分别写 `.cnb/annotation.json`（golang）、`.cnb/annotation-fnpack.json`（fnpack）、`.cnb/annotation-wails3.json`（wails3）、`.cnb/annotation-wails2.json`（wails2）、`.cnb/annotation-fyne.json`（fyne）、`.cnb/annotation-mygo.json`（mygo）、`.cnb/annotation-gio.json`（gio）、`.cnb/annotation-nsgo.json`（nsgo）、`.cnb/annotation-viva.json`（viva）与 `.cnb/annotation-asuka.json`（asuka），再由 `cnbcool/annotations` 写成 commit 元数据。README 徽章从下面这种地址读取：
 
 ```text
 https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/{key}
 ```
 
-常用 key：`image_version`、`golang_digest`、`fnpack_digest`、`fnpack_version`、`wails3_digest`、`wails3_version`、`wails2_digest`、`wails2_version`、`fyne_digest`、`fyne_version`、`mygo_digest`、`mygo_version`、`bun_version`、`gio_digest`、`gio_version`、`nsgo_digest`、`nsgo_version`、`viva_digest`、`viva_version`、`tools`、`built_at`。
+常用 key：`image_version`、`golang_digest`、`fnpack_digest`、`fnpack_version`、`wails3_digest`、`wails3_version`、`wails2_digest`、`wails2_version`、`fyne_digest`、`fyne_version`、`mygo_digest`、`mygo_version`、`bun_version`、`gio_digest`、`gio_version`、`nsgo_digest`、`nsgo_version`、`viva_digest`、`viva_version`、`asuka_digest`、`asuka_version`、`tools`、`built_at`。
 
 `cnbcool/annotations` 目前只发 `:latest`，构建网络内也取不到 digest，所以插件引用暂时无法固定版本。发现插件行为变化时先看流水线日志。
 
@@ -194,9 +201,33 @@ CNB 文档里的**节点文件缓存**（`docker.volumes` + `copy-on-write`）�
 - `CACHE=off` 关闭缓存并强制全量重建。
 - 缓存导出失败（registry 不支持该 manifest）会自动去掉缓存重试一次。
 
+## 扫描 / 评审与 IM 通知
+
+安全扫描、AI 评审与 SCA 三条流水线的结果会推送到企业微信 / 飞书 / 钉钉。正文渲染统一收口到仓库级脚本 `scripts/ci/render-ci-notice.sh`（POSIX sh），替代早先内嵌在 YAML heredoc 里的实现：
+
+| workflow                         | 子命令                  | 数据来源                                                              |
+|----------------------------------|-------------------------|-----------------------------------------------------------------------|
+| `.cnb/workflows/cnb-sechook.yml` | `sechook`               | `cnbcool/cnb-sechook` 写出的 `sec_overview.md`（完整扫描报告）        |
+| `.cnb/workflows/code-review.yml` | `review`                | `cnbcool/code-review` 写出的 `code_review.json`（status + issues）    |
+| `.cnb/workflows/sca.yml`         | `sca full` / `sca diff` | CNB OpenAPI 读 Commit Annotation（`sca.<capability>.<mode>.<field>`） |
+
+每个子命令生成两份正文，分别适配三种 IM 的消息格式：
+
+- `<name>_notice.md`：markdown 版，「查看详情」是 `[查看详情](URL)` 超链接 → 企业微信 `fromFile`、钉钉 `content`。
+- `<name>_notice_feishu.json`：飞书 `post` 富文本（`查看详情` 为可点击 `a` 标签）。
+
+三条流水线的共同约定：
+
+- 通知 stage 放在 `endStages` 而非 `stages`：即使扫描门禁失败（stage 返回非零）通知仍会发出，且 `endStages` 失败不影响流水线状态。
+- 渲染 stage 用统一预构建镜像 `docker.cnb.cool/dtapp/alpine:latest`（已装 `jq` / `curl` / `coreutils` / `tzdata`），时间按 `CNB_BUILD_START_TIME`（UTC）转北京时间。
+- 三种 IM 的推送插件分别是 `tencentcom/wecom-message`（企业微信，单条上限 2048 字节）、`tencentcom/feishu-message`（飞书）、`tencentcom/dingtalk-bot-msg`（钉钉，`c_type: markdown`）。
+- 企业微信 / 飞书 / 钉钉的 webhook 与 `DINGTALK_BOT_SECRET` 等密钥不放在本仓库，通过 `imports: https://cnb.cool/dtapp/envs/-/blob/main/webhook.yml` 从私有仓库导入。
+- 脚本支持 `--self-test` 自检，改渲染逻辑时先本地跑一遍。
+- 该脚本只在 CNB 侧使用；GitHub / GitLab 侧没有对应的 IM 通知。
+
 ## 跨平台同步
 
-`build-golang.sh`、`build-fnpack.sh`、`build-wails3.sh`、`build-wails2.sh`、`build-fyne.sh`、`build-mygo.sh`、`build-gio.sh`、`build-nsgo.sh`、`build-viva.sh` 与 Dockerfile 在 CNB、GitHub、GitLab 各有一份。改以下内容时三边都要改：
+`build-golang.sh`、`build-fnpack.sh`、`build-wails3.sh`、`build-wails2.sh`、`build-fyne.sh`、`build-mygo.sh`、`build-gio.sh`、`build-nsgo.sh`、`build-viva.sh`、`build-asuka.sh` 与 Dockerfile 在 CNB、GitHub、GitLab 各有一份。改以下内容时三边都要改：
 
 - 镜像里装什么、版本 ARG、清理逻辑
 - 标签规则、提升顺序、冒烟断言

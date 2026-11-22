@@ -32,6 +32,7 @@ GitLab 侧不写死地址，全部从 `CI_REGISTRY_IMAGE` 派生。本仓库在 
 | Golang 构建环境 + gio    | `registry.gitlab.com/dtapps/golang/gio`    | `ghcr.io/dtapps/golang/gio`    |
 | Golang 构建环境 + nsgo   | `registry.gitlab.com/dtapps/golang/nsgo`   | `ghcr.io/dtapps/golang/nsgo`   |
 | Golang 构建环境 + viva   | `registry.gitlab.com/dtapps/golang/viva`   | `ghcr.io/dtapps/golang/viva`   |
+| Golang 构建环境 + asuka  | `registry.gitlab.com/dtapps/golang/asuka`  | `ghcr.io/dtapps/golang/asuka`  |
 
 `CI_REGISTRY_IMAGE` 由 GitLab 自动给出，值形如 `registry.gitlab.com/<group>/<project>`（本仓库即 `registry.gitlab.com/dtapps/golang`）。 fork 或改名后自动跟着变，不需要改脚本。
 
@@ -48,6 +49,7 @@ GitLab 侧不写死地址，全部从 `CI_REGISTRY_IMAGE` 派生。本仓库在 
 | `GIO_IMAGE`      | `IMAGE` + `/gio`       | gio 镜像全名          |
 | `NSGO_IMAGE`     | `IMAGE` + `/nsgo`      | nsgo 镜像全名         |
 | `VIVA_IMAGE`     | `IMAGE` + `/viva`      | viva 镜像全名         |
+| `ASUKA_IMAGE`    | `IMAGE` + `/asuka`     | asuka 镜像全名        |
 | `REGISTRY_USER`  | `CI_REGISTRY_USER`     | `docker login` 用户名 |
 | `REGISTRY_TOKEN` | `CI_REGISTRY_PASSWORD` | `docker login` 密码   |
 | `REVISION`       | `CI_COMMIT_SHA`        | OCI `revision`        |
@@ -70,7 +72,8 @@ GitLab 侧不写死地址，全部从 `CI_REGISTRY_IMAGE` 派生。本仓库在 
 ├── .gitlab/workflows/build-mygo.yml     stage: variants
 ├── .gitlab/workflows/build-gio.yml      stage: variants
 ├── .gitlab/workflows/build-nsgo.yml     stage: variants
-└── .gitlab/workflows/build-viva.yml     stage: variants
+├── .gitlab/workflows/build-viva.yml     stage: variants
+└── .gitlab/workflows/build-asuka.yml    stage: variants
 ```
 
 - `golang` 在前，`variants` 在后。一次 Run pipeline 构建全部十个镜像时，变体作业会等 基础镜像作业成功后才开始；只重建某个变体时，`golang` 作业被 `rules` 过滤掉， `variants` 直接开始（脚本仍会最多等 5 分钟基础镜像标签）。
@@ -116,6 +119,7 @@ GitLab 的 cron 不在 YAML 里，定时任务要建在 **CI/CD → Schedules**�
 | `GIO_VERSION`    | gogio CLI 版本（模块 `gioui.org/cmd`）；留空 = 解析上游最新稳定 tag（如 `v0.10.3`）                                       | `gio_version`    |
 | `NSGO_VERSION`   | nsgo 版本（模块 `github.com/nsgo-dev/nsgo`）；留空 = 解析上游最新版本（无 tag，为伪版本）                                 | `nsgo_version`   |
 | `VIVA_VERSION`   | viva 版本（模块 `github.com/vivaui/viva`）；留空 = 解析上游最新稳定 tag（如 `v0.6.4`）                                    | `viva_version`   |
+| `ASUKA_VERSION`  | asuka 版本（模块 `github.com/egoist/asuka`）；留空 = 解析上游最新稳定 tag（如 `v0.1.1`）                                  | `asuka_version`  |
 | `CACHE`          | `on` / `off`；`off` = 关闭 buildx 层缓存并强制全量重建                                                                    | —                |
 
 只重建变体时，要保证对应 `<go 版本>` 的基础镜像已经存在于 registry；否则脚本等 5 分钟 后报错退出，不会自己重复装一遍工具链。
@@ -177,6 +181,10 @@ export nsgo_version="${NSGO_VERSION:-}"
 # build-viva.yml
 export version="${VERSION:-}"
 export viva_version="${VIVA_VERSION:-}"
+
+# build-asuka.yml
+export version="${VERSION:-}"
+export asuka_version="${ASUKA_VERSION:-}"
 ```
 
 其余由脚本从 `CI_*` 派生。`CI_REGISTRY_PASSWORD` 是 GitLab 自动注入的临时令牌， 不要写进项目变量。
@@ -215,6 +223,7 @@ latest                    latest
 .gitlab/annotation-gio.json
 .gitlab/annotation-nsgo.json
 .gitlab/annotation-viva.json
+.gitlab/annotation-asuka.json
 ```
 
 每个 job 用 `artifacts:paths` 保留 30 天；构建失败时也会尽量保留（`when: always`）。 GitLab 没有 GitHub Step Summary 那种专门的运行摘要，元数据同时会打印在 job 日志里。

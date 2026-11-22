@@ -6,12 +6,12 @@
 
 GitHub 侧不 `source` CNB / GitLab 的脚本，也不与它们共用 Dockerfile：
 
-| 职责       | CNB 侧                                                                                                                                                                                       | GitHub 侧                                                                                                                                                                                       |
-|------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Dockerfile | `.cnb/docker/Dockerfile.golang`、`Dockerfile.fnpack`、`Dockerfile.wails3`、`Dockerfile.wails2`、`Dockerfile.fyne`、`Dockerfile.mygo`、`Dockerfile.gio`、`Dockerfile.nsgo`、`Dockerfile.viva` | `.github/docker/Dockerfile.golang`、`Dockerfile.fnpack`、`Dockerfile.wails3`、`Dockerfile.wails2`、`Dockerfile.fyne`、`Dockerfile.mygo`、`Dockerfile.gio`、`Dockerfile.nsgo`、`Dockerfile.viva` |
-| 构建脚本   | `.cnb/scripts/build-golang.sh`、`build-fnpack.sh`、`build-wails3.sh`、`build-wails2.sh`、`build-fyne.sh`、`build-mygo.sh`、`build-gio.sh`、`build-nsgo.sh`、`build-viva.sh`                  | `.github/scripts/build-golang.sh`、`build-fnpack.sh`、`build-wails3.sh`、`build-wails2.sh`、`build-fyne.sh`、`build-mygo.sh`、`build-gio.sh`、`build-nsgo.sh`、`build-viva.sh`                  |
-| 流水线     | `.cnb.yml` + `.cnb/workflows/`                                                                                                                                                               | `.github/workflows/`                                                                                                                                                                            |
-| 元数据     | `.cnb/annotation{,-fnpack,-wails3,-wails2,-fyne,-mygo,-gio,-nsgo,-viva,-asuka}.json`                                                                                                         | `.github/annotation{,-fnpack,-wails3,-wails2,-fyne,-mygo,-gio,-nsgo,-viva,-asuka}.json`                                                                                                         |
+| 职责       | CNB 侧                                                                                                                                                                                                           | GitHub 侧                                                                                                                                                                                                           |
+|------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Dockerfile | `.cnb/docker/Dockerfile.golang`、`Dockerfile.fnpack`、`Dockerfile.wails3`、`Dockerfile.wails2`、`Dockerfile.fyne`、`Dockerfile.mygo`、`Dockerfile.gio`、`Dockerfile.nsgo`、`Dockerfile.viva`、`Dockerfile.asuka` | `.github/docker/Dockerfile.golang`、`Dockerfile.fnpack`、`Dockerfile.wails3`、`Dockerfile.wails2`、`Dockerfile.fyne`、`Dockerfile.mygo`、`Dockerfile.gio`、`Dockerfile.nsgo`、`Dockerfile.viva`、`Dockerfile.asuka` |
+| 构建脚本   | `.cnb/scripts/build-golang.sh`、`build-fnpack.sh`、`build-wails3.sh`、`build-wails2.sh`、`build-fyne.sh`、`build-mygo.sh`、`build-gio.sh`、`build-nsgo.sh`、`build-viva.sh`、`build-asuka.sh`                    | `.github/scripts/build-golang.sh`、`build-fnpack.sh`、`build-wails3.sh`、`build-wails2.sh`、`build-fyne.sh`、`build-mygo.sh`、`build-gio.sh`、`build-nsgo.sh`、`build-viva.sh`、`build-asuka.sh`                    |
+| 流水线     | `.cnb.yml` + `.cnb/workflows/`                                                                                                                                                                                   | `.github/workflows/`                                                                                                                                                                                                |
+| 元数据     | `.cnb/annotation{,-fnpack,-wails3,-wails2,-fyne,-mygo,-gio,-nsgo,-viva,-asuka}.json`                                                                                                                             | `.github/annotation{,-fnpack,-wails3,-wails2,-fyne,-mygo,-gio,-nsgo,-viva,-asuka}.json`                                                                                                                             |
 
 GitLab 侧的同构清单（以及三侧完整对照表）见 [gitlab.md](gitlab.md)，本页不再重复。
 
@@ -32,6 +32,7 @@ GitLab 侧的同构清单（以及三侧完整对照表）见 [gitlab.md](gitlab
 | Golang 构建环境 + gio    | `ghcr.io/dtapps/golang/gio`    | `docker.cnb.cool/dtapp/golang/gio`    |
 | Golang 构建环境 + nsgo   | `ghcr.io/dtapps/golang/nsgo`   | `docker.cnb.cool/dtapp/golang/nsgo`   |
 | Golang 构建环境 + viva   | `ghcr.io/dtapps/golang/viva`   | `docker.cnb.cool/dtapp/golang/viva`   |
+| Golang 构建环境 + asuka  | `ghcr.io/dtapps/golang/asuka`  | `docker.cnb.cool/dtapp/golang/asuka`  |
 
 脚本从 Actions 内置变量派生，不写死：
 
@@ -46,6 +47,7 @@ GitLab 侧的同构清单（以及三侧完整对照表）见 [gitlab.md](gitlab
 | `GIO_IMAGE`     | `IMAGE` + `/gio`                          | gio 镜像全名          |
 | `NSGO_IMAGE`    | `IMAGE` + `/nsgo`                         | nsgo 镜像全名         |
 | `VIVA_IMAGE`    | `IMAGE` + `/viva`                         | viva 镜像全名         |
+| `ASUKA_IMAGE`   | `IMAGE` + `/asuka`                        | asuka 镜像全名        |
 | `REGISTRY_USER` | `GITHUB_ACTOR`                            | `docker login` 用户名 |
 | `REVISION`      | `GITHUB_SHA`                              | OCI `revision`        |
 | `IMAGE_SOURCE`  | `https://github.com/<GITHUB_REPOSITORY>`  | OCI `source` / `url`  |
@@ -142,6 +144,16 @@ fork 后自动推到 `ghcr.io/<你的账号>/golang`，rename 仓库也不需要
 
 `viva_version` 留空时脚本先 `go list -m github.com/vivaui/viva@latest` 解析最新稳定 tag（如 `v0.6.4`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析。镜像装 XCB / Vulkan 开发包与无头运行库，另带 GTK3 / WebKit2GTK 4.1（可选的 `vivagtk` 构建标记用）；Linux 默认后端是 XCB + Vulkan，编译应用不需要额外 build tag。它距基座（16:05 UTC）已过十小时，脚本按常规等待基座标签最多 5 分钟。
 
+### `build-asuka.yml`
+
+- 触发：
+  - `schedule`：每天 03:05 UTC（北京 11:05），比 `build-viva` 再晚 1 小时
+  - `workflow_dispatch`：手动，要求对应版本的基础镜像已存在；可填 `version` / `asuka_version`
+- `build` 作业：检出 → 释放磁盘 → QEMU → buildx → `source .github/scripts/build-asuka.sh` → Step Summary → artifact
+- 超时：120 分钟（`go install` 要按 amd64 + arm64 各编译一遍 asuka CLI，arm64 那趟走 QEMU）
+
+`asuka_version` 留空时脚本先 `go list -m github.com/egoist/asuka@latest` 解析最新稳定 tag（如 `v0.1.1`），解析失败回退 `ASUKA_FALLBACK_VERSION`（`v0.1.0`），再由 Dockerfile 在构建时 `go install`；装不上时脚本还会自动降一个 patch 版本重试一次（只降一次），细节见 [asuka/README.md](asuka/README.md)。镜像装 GTK4 / libadwaita 开发包与无头运行库，编译 Linux 桌面应用不需要额外 build tag。asuka 是 pre-1.0 的实验项目、没有 `version` 子命令，冒烟用 `asuka --help`。它距基座（16:05 UTC）已过十一小时，是最后一个变体，脚本按常规等待基座标签最多 5 分钟。
+
 ## 并发与排队
 
 各 workflow 的 `concurrency` 同构（以 `build-golang` 为例）：
@@ -217,9 +229,15 @@ env:
   REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   version: ${{ inputs.version }}
   viva_version: ${{ inputs.viva_version }}
+
+# build-asuka.yml
+env:
+  REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  version: ${{ inputs.version }}
+  asuka_version: ${{ inputs.asuka_version }}
 ```
 
-其余由脚本从 Actions 内置变量派生。`GITHUB_TOKEN` 不会自动进环境变量，所以必须显式从 secrets 传。`fnpack_version` 留空时，脚本回退到 Dockerfile 的 `FNPACK_VERSION`（当前 `1.2.3`，上游没有 latest 查询接口，暂作为最新版本）；`wails3_version` 留空时脚本解析上游最新稳定 tag，解析不到才回退 Dockerfile 的 `WAILS3_VERSION`（默认 `latest`）。`wails2_version` 同理，解析的是 `github.com/wailsapp/wails/v2@latest`，回退 Dockerfile 的 `WAILS2_VERSION`；`fyne_version` 解析的是 `fyne.io/tools@latest`，回退 Dockerfile 的 `FYNE_VERSION`（默认 `latest`）；`mygo_version` 解析的是 `github.com/egoist/mygo@latest`，`bun_version` 解析的是 npm 上的 `bun@latest`，回退 Dockerfile 的 `MYGO_VERSION` / `BUN_VERSION`（默认都是 `latest`）；`gio_version` 解析的是 `gioui.org/cmd@latest`（`gogio`），回退 Dockerfile 的 `GIO_VERSION`（默认 `latest`）；`nsgo_version` 解析的是 `github.com/nsgo-dev/nsgo@latest`（上游无 tag，得到伪版本），回退 Dockerfile 的 `NSGO_VERSION`（默认 `latest`）；`viva_version` 解析的是 `github.com/vivaui/viva@latest`，回退 Dockerfile 的 `VIVA_VERSION`（默认 `latest`）。
+其余由脚本从 Actions 内置变量派生。`GITHUB_TOKEN` 不会自动进环境变量，所以必须显式从 secrets 传。`fnpack_version` 留空时，脚本回退到 Dockerfile 的 `FNPACK_VERSION`（当前 `1.2.3`，上游没有 latest 查询接口，暂作为最新版本）；`wails3_version` 留空时脚本解析上游最新稳定 tag，解析不到才回退 Dockerfile 的 `WAILS3_VERSION`（默认 `latest`）。`wails2_version` 同理，解析的是 `github.com/wailsapp/wails/v2@latest`，回退 Dockerfile 的 `WAILS2_VERSION`；`fyne_version` 解析的是 `fyne.io/tools@latest`，回退 Dockerfile 的 `FYNE_VERSION`（默认 `latest`）；`mygo_version` 解析的是 `github.com/egoist/mygo@latest`，`bun_version` 解析的是 npm 上的 `bun@latest`，回退 Dockerfile 的 `MYGO_VERSION` / `BUN_VERSION`（默认都是 `latest`）；`gio_version` 解析的是 `gioui.org/cmd@latest`（`gogio`），回退 Dockerfile 的 `GIO_VERSION`（默认 `latest`）；`nsgo_version` 解析的是 `github.com/nsgo-dev/nsgo@latest`（上游无 tag，得到伪版本），回退 Dockerfile 的 `NSGO_VERSION`（默认 `latest`）；`viva_version` 解析的是 `github.com/vivaui/viva@latest`，回退 Dockerfile 的 `VIVA_VERSION`（默认 `latest`）；`asuka_version` 解析的是 `github.com/egoist/asuka@latest`，解析不到回退 `ASUKA_FALLBACK_VERSION`（`v0.1.0`），装不上还会自动降一个 patch 版本重试一次。
 
 权限：
 
@@ -300,9 +318,19 @@ docker pull ghcr.io/dtapps/golang/mygo@sha256:<mygo_digest>
 docker pull ghcr.io/dtapps/golang/gio@sha256:<gio_digest>
 docker pull ghcr.io/dtapps/golang/nsgo@sha256:<nsgo_digest>
 docker pull ghcr.io/dtapps/golang/viva@sha256:<viva_digest>
+docker pull ghcr.io/dtapps/golang/asuka@sha256:<asuka_digest>
 ```
 
-golang 的 digest 在 `golang-annotation` artifact / Step Summary 里；fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 分别在 `fnpack-annotation` / `wails3-annotation` / `wails2-annotation` / `fyne-annotation` / `mygo-annotation` / `gio-annotation` / `nsgo-annotation` / `viva-annotation` 里。
+golang 的 digest 在 `golang-annotation` artifact / Step Summary 里；fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 分别在 `fnpack-annotation` / `wails3-annotation` / `wails2-annotation` / `fyne-annotation` / `mygo-annotation` / `gio-annotation` / `nsgo-annotation` / `viva-annotation` / `asuka-annotation` 里。
+
+## 标签自动同步
+
+`.github/workflows/sync-labels.yml` 把 `.github/dependabot.yml` 里声明的标签同步成仓库真实的 Issue / PR 标签，避免 dependabot 引用一个不存在的标签而静默失效。
+
+- 触发：`push` 到任意分支且改动 `.github/dependabot.yml`，或 `workflow_dispatch` 手动执行。
+- 逻辑：用 `yq` 提取 `.updates[].labels[]` 并去重，对每个标签用标签名的 md5 前 6 位生成颜色（前两位过浅如 `ff` / `fe` / `fd` 时压暗），再 `gh label create --force` 幂等地创建或更新。
+- 权限：`contents: read` + `issues: write`（创建标签走 Issues 权限），token 用 `secrets.GITHUB_TOKEN`。
+- 描述固定为 `Auto-synced from dependabot.yml`；标签是幂等同步的，改 dependabot.yml 里的标签清单重跑即可对齐。
 
 ## 常见问题
 
