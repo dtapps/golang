@@ -10,6 +10,7 @@
   # commit（https://cnb.cool/dtapp/envs/-/blob/<40 位 sha>/docker.yml）。
   imports:
     - https://cnb.cool/dtapp/envs/-/blob/main/docker.yml # 引入环境变量/配置
+    - https://cnb.cool/dtapp/envs/-/blob/main/npc.yml # NPC 开关：NPC_ENABLED=true 才发构建记录 Issue
     # 不要把 .cnb/scripts/build-viva.sh 放进 imports：imports 会对被引入的
     # 文件做变量处理，脚本里的 ${...} 会被改写成带引号的字面量。脚本在仓库里，
     # 由下面的 `source` 直接执行即可。
@@ -26,6 +27,9 @@
     # 构建完成后在该变体的固定 Issue 上更新当前版本，版本号变化时追加评论。
     # 每个变体一条 Issue；脚本统一在 .cnb/scripts/announce-build.sh。
     - name: 发布构建评论
+      # 临时策略：NPC 未开启就不发构建记录 Issue，整段跳过。
+      if: |
+        [ "${NPC_ENABLED:-}" = "true" ]
       image: cnbcool/cnb-cli
       allowFailure: true
       script: |
