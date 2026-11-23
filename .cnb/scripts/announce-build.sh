@@ -295,9 +295,9 @@ else
   COMMENT_FILE="${tmp}/comment.md"
   {
     printf '<!-- build-announce-state:%s -->\n\n' "${STATE}"
-    # 先 @ 仓库里的 NPC（见 .cnb/settings.yml 的 npc/CodeBuddy），让它根据下面的
-    # 版本变化与 annotation 整理一版面向使用者的说明，作为评论发回来。
-    printf '@CodeBuddy 请根据下面的版本变化和构建元数据，整理一份面向使用者的简洁更新说明（按新增 / 变更 / 修复分组，忽略内部实现细节），并作为评论发布在这里。\n\n'
+    # @ 本仓库自定义的 NPC（见 .cnb/settings.yml 的 npc.roles.构建播报员），让它根据
+    # 下面的版本变化与 annotation 整理一版面向使用者的说明，作为评论发回来。
+    printf '@%s(构建播报员) 请根据下面的版本变化和构建元数据，整理一份面向使用者的简洁更新说明（按新增 / 变更 / 修复分组，忽略内部实现细节），并作为评论发布在这里。\n\n' "${REPO}"
     if [ "${IS_NEW}" = yes ] || [ -z "${PREV_STATE}" ]; then
       printf '## %s 首次构建记录（北京时间）\n\n当前版本：\n' "${BUILT_AT_DISPLAY}"
       print_current_versions
@@ -430,7 +430,7 @@ SUMMARY_FILE="${tmp}/summary.md"
   if [ "${POST_MONTHLY}" = yes ]; then
     printf '<!-- build-summary-state:monthly:%s:%s -->\n' "${CN_DATE}" "${STATE}"
   fi
-  printf '\n@CodeBuddy 请根据下面的%s，整理一份面向使用者的简洁总结，并作为评论发布在这里。\n\n' "${SUMMARY_LABEL}"
+  printf '\n@%s(构建播报员) 请根据下面的%s，整理一份面向使用者的简洁总结，并作为评论发布在这里。\n\n' "${REPO}" "${SUMMARY_LABEL}"
   if [ "${POST_WEEKLY}" = yes ]; then
     print_summary_section "${CN_DATE} 周总结" "${WEEK_BASE_DATE}" "${WEEK_BASE_STATE}"
   fi

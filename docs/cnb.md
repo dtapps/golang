@@ -154,6 +154,8 @@ https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/{key}
 
 ```yaml
 - name: 发布构建评论
+  if: |
+    [ "${NPC_ENABLED:-}" = "true" ]
   image: cnbcool/cnb-cli
   allowFailure: true
   script: |
@@ -164,7 +166,7 @@ https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/{key}
 - 每次构建刷新正文里的「当前版本」（镜像、Go / 工具版本、digest、体积、构建时间）。
 - 评论与正文里的构建时间按北京时间（`+08:00`）显示；annotation JSON 里的 `built_at` 保持 UTC（OCI 元数据惯例），只有面向人看的文字做转换。
 - 只有版本号变化才追加评论，没有变化不评论。`golang` 记录 `golang_version` 与内置工具表，`mygo` 额外记录 `bun_version`，其余变体记录 `golang_version` 与自己的 `<变体>_version`。
-- NPC 未开启时不发任何构建记录 Issue（也不发评论）：「发布构建评论」步骤用 `if: [ "${NPC_ENABLED:-}" = "true" ]` 拦截。`NPC_ENABLED` 由 `build-*.yml` 的 `imports` 从 `https://cnb.cool/dtapp/envs/-/blob/main/npc.yml` 注入；开启时每次构建建 / 更新 Issue，并在每条评论开头 `@CodeBuddy`，让仓库里的 NPC 根据版本变化和 annotation 整理一份面向使用者的更新说明（NPC 配置见 `.cnb/settings.yml`）。
+- NPC 未开启时不发任何构建记录 Issue（也不发评论）：「发布构建评论」步骤用 `if: [ "${NPC_ENABLED:-}" = "true" ]` 拦截。`NPC_ENABLED` 由 `build-*.yml` 的 `imports` 从 `https://cnb.cool/dtapp/envs/-/blob/main/npc.yml` 注入；开启时每次构建建 / 更新 Issue，并在每条评论开头 `@<仓库路径>(构建播报员)`，让本仓库自定义的 NPC 根据版本变化和 annotation 整理面向使用者的更新说明。角色定义在 `.cnb/settings.yml` 的 `npc.roles`，提示词随仓库评审，不依赖外部 NPC 的行为。
 - 评论末尾附上本次构建的完整 annotation JSON（可折叠），方便对照工具版本、digest、系统包等细节。
 - 上一次版本写在评论开头的隐藏标记里（`<!-- build-announce-state:... -->`），脚本读最近一条带标记的评论做 diff。评论发出后删不掉，所以同一次构建重跑也不会重复评论。
 - 周一额外发一条「周总结」（总结上一周），每月 1 号额外发一条「月总结」（总结上一个月），日期按 Asia/Shanghai 判断，都发在同一条变体 Issue 里。基线是上一次同名总结评论顶部的快照标记（`<!-- build-summary-state:weekly|monthly:<日期>:<版本快照> -->`）；首次没有基线时只记录当前版本、建立基线。周一与 1 号重合时合并成一条评论，当天重跑不会重复发。
