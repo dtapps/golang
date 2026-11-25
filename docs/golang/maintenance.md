@@ -51,6 +51,7 @@
 | sql-formatter     | `GOSQLFORMATTER_VERSION`    |
 | gotestsum         | `GOTESTSUM_VERSION`         |
 | markdownfmt       | `MARKDOWNFMT_VERSION`       |
+| jsonfmt           | `JSONFMT_VERSION`           |
 | gocover-cobertura | `GOCOVER_COBERTURA_VERSION` |
 | gcov2lcov         | `GCOV2LCOV_VERSION`         |
 | task（go-task）   | `TASK_VERSION`              |

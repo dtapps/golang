@@ -62,7 +62,7 @@ if [ -n "${NODE_MIRROR}" ]; then NODE_BASE="${NODE_MIRROR%/}/nodejs.org/dist"; e
 2. **基础包**：wget、xz-utils（`tar -Jf` 解压 UPX / Node 的 `.tar.xz`）、zstd（`tar --zstd` 处理 `.tar.zst`，当前无调用，先预留）、ca-certificates、curl、gnupg、git、make、build-essential / libc6-dev（显式钉住 gcc / g++ / make / libc6-dev 这套 cgo 工具链，不依赖上游 golang 镜像的内部实现；libc6-dev 与元包重复，显式声明、apt 幂等）、jq（jq 同时用于版本解析）、zip、unzip、pkg-config（打包/解压/cgo）、dpkg-dev（`dpkg-buildpackage` / `dpkg-architecture` 等从源码构建 `.deb` 的工具，nfpm 不需要，先预留）、fakeroot / desktop-file-utils（`debuild` / `dpkg-buildpackage -rfakeroot` 与 `.desktop` 校验注册，先预留）、file / patchelf / chrpath / lintian / rpm（打包工具：ELF 修正、rpath 调整、`.deb` 规范检查与 RPM 打包），以及 **tzdata**——配合上面的 `TZ`：装完 `ln -snf /usr/share/zoneinfo/$TZ /etc/localtime`、写 `/etc/timezone`，再 `date` 打一行日志确认（构建日志里应看到 `CST`）。同一层还装 **wixl / wixl-data**（msitools）：在 Linux 上直接编译 Windows MSI 安装包，不必依赖 Windows 端的 WiX；装完 `wixl --version` 打一行日志确认。包清单统一放在 `apt_packages` 变量里，装完再 `dpkg-query -W ${apt_packages}` 打印每个 deb 的实际版本（输出「包名<TAB>版本」）——各变体镜像的 apt 安装块同理，日志里就能直接核对版本，不用进容器查。
 3. **UPX**：`UPX_VERSION=latest` 时从 `releases.atom` 取第一个稳定 tag（grep 锚定 href 行尾引号，天然跳过 `-beta` / `-rc` 预发布；不走 api.github.com，免认证且无限速），再按 `uname -m` 选 amd64/arm64 下载 tar.xz，装到 `/usr/local/bin/upx`。
 4. **Node.js**：`NODE_VERSION=latest` 时从 `dist/index.json` 取第一个非预发布版本（过滤 `-alpha` / `-rc`），下载官方 tar.xz 解压到 `/usr/local`；GitHub / GitLab 侧不配置 registry（npm / pnpm 用官方默认 `registry.npmjs.org`），CNB 侧才用腾讯云；三侧都设 `pnpm config set ignore-scripts false`。
-5. **Go 工具链（含 nfpm）**：按职责分成 8 层（打包与代码生成 nfpm+sqlc / 实体生成 ent+entc / 质量与安全 golangci-lint+govulncheck / 格式化与数据处理 shfmt+dockerfmt+yamlfmt+gojq+markdownfmt+sql-formatter / 测试与覆盖率报告 gotestsum+gocover-cobertura+gcov2lcov / 任务编排 task / 平台 CLI gh / 平台 CLI cnb）。**有官方二进制的先下载二进制**（`install-tool`），失败才回退 `go install -v`（见下一节）；`gh` 同样先走 `install-tool`，`cnb` 的官方二进制只在 cnb.cool Releases，单独下载（不走 `install-tool`）。每层都挂 BuildKit 缓存目录：
+5. **Go 工具链（含 nfpm）**：按职责分成 8 层（打包与代码生成 nfpm+sqlc / 实体生成 ent+entc / 质量与安全 golangci-lint+govulncheck / 格式化与数据处理 shfmt+dockerfmt+yamlfmt+gojq+markdownfmt+sql-formatter+jsonfmt / 测试与覆盖率报告 gotestsum+gocover-cobertura+gcov2lcov / 任务编排 task / 平台 CLI gh / 平台 CLI cnb）。**有官方二进制的先下载二进制**（`install-tool`），失败才回退 `go install -v`（见下一节）；`gh` 同样先走 `install-tool`，`cnb` 的官方二进制只在 cnb.cool Releases，单独下载（不走 `install-tool`）。每层都挂 BuildKit 缓存目录：
    - `--mount=type=cache,target=/go/pkg/mod`：模块缓存
    - `--mount=type=cache,target=/root/.cache/go-build`：编译缓存
 
@@ -129,7 +129,7 @@ COPY --chmod=0755 .cnb/docker/install-tool.sh /usr/local/bin/install-tool
 
 `cnb` 不在 `install-tool` 的表里：官方二进制只发布在 cnb.cool Releases（`https://cnb.cool/cnb/skills/cnb-skill/-/releases/...`），资产名是 `cnb-linux-{x64,arm64}`、版本号不带 `v`。Dockerfile 里单独一层，`latest` 取 `.../latest/download/`，钉版本时取 `.../download/<x.y.z>/`。
 
-没有官方二进制、只能 `go install` 的（都已核实 latest release 资产数为 0）：`ent` / `entc`、`govulncheck`、`markdownfmt`、`gocover-cobertura`，以及变体镜像里的 `wails`（wailsapp/wails v2）、`wails3`（v3）、`fyne`（fyne-io/tools）、`gogio`（gioui/gio）、`mygo`（egoist/mygo）。
+没有官方二进制、只能 `go install` 的（都已核实 latest release 资产数为 0）：`ent` / `entc`、`govulncheck`、`markdownfmt`、`jsonfmt`、`gocover-cobertura`，以及变体镜像里的 `wails`（wailsapp/wails v2）、`wails3`（v3）、`fyne`（fyne-io/tools）、`gogio`（gioui/gio）、`mygo`（egoist/mygo）。
 
 三份 `install-tool.sh`（`.cnb/`、`.github/`、`.gitlab/` 各一份）内容必须一致，由 `make format-shell` / `make lint-shell` 一并检查。
 
@@ -158,6 +158,7 @@ COPY --chmod=0755 .cnb/docker/install-tool.sh /usr/local/bin/install-tool
 | `GOSQLFORMATTER_VERSION`    | `latest` | wasilibs/go-sql-formatter | 同上                                        |
 | `GOTESTSUM_VERSION`         | `latest` | gotestsum                 | 同上                                        |
 | `MARKDOWNFMT_VERSION`       | `latest` | markdownfmt               | 同上                                        |
+| `JSONFMT_VERSION`           | `latest` | mitranim/jsonfmt          | 同上                                        |
 | `GOCOVER_COBERTURA_VERSION` | `latest` | gocover-cobertura         | `go install @latest`                        |
 | `GCOV2LCOV_VERSION`         | `latest` | gcov2lcov                 | `go install @latest`                        |
 | `TASK_VERSION`              | `latest` | task（go-task）           | `go install @latest`                        |

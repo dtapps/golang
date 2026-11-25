@@ -169,6 +169,7 @@ GOJQ_VERSION=github.com/itchyny/gojq
 GOSQLFORMATTER_VERSION=github.com/wasilibs/go-sql-formatter/v15
 GOTESTSUM_VERSION=gotest.tools/gotestsum
 MARKDOWNFMT_VERSION=github.com/Kunde21/markdownfmt/v3
+JSONFMT_VERSION=github.com/mitranim/jsonfmt
 GOCOVER_COBERTURA_VERSION=github.com/boumenot/gocover-cobertura
 GCOV2LCOV_VERSION=github.com/jandelgado/gcov2lcov
 TASK_VERSION=github.com/go-task/task/v3
@@ -190,6 +191,7 @@ GOJQ_VERSION=gojq
 GOSQLFORMATTER_VERSION=sql-formatter
 GOTESTSUM_VERSION=gotestsum
 MARKDOWNFMT_VERSION=markdownfmt
+JSONFMT_VERSION=jsonfmt
 GOCOVER_COBERTURA_VERSION=gocover-cobertura
 GCOV2LCOV_VERSION=gcov2lcov
 TASK_VERSION=task
@@ -560,7 +562,7 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     [ "$got" = "$EXPECT_GO" ] || fail="$fail go-version($got)"
     for b in go node npm pnpm git curl make jq zip unzip pkg-config upx nfpm \
       goreleaser sqlc ent entc golangci-lint govulncheck shfmt dockerfmt yamlfmt gojq \
-      sql-formatter gotestsum markdownfmt gocover-cobertura gcov2lcov task gh cnb wixl; do
+      sql-formatter gotestsum markdownfmt jsonfmt gocover-cobertura gcov2lcov task gh cnb wixl; do
       command -v "$b" >/dev/null 2>&1 || fail="$fail bin:$b"
     done
     # 时区生效：TZ=Asia/Shanghai 下偏移必须是 +0800（tzdata 已装且 zoneinfo 可用）
@@ -580,7 +582,7 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     # 真实版本：从二进制里的模块信息读（go version -m），比解析 --version 输出可靠。
     # 供元数据使用：CI 解析失败回退 latest 时，这里仍能给出实际装上的版本号。
     for b in nfpm goreleaser sqlc ent entc golangci-lint govulncheck shfmt dockerfmt yamlfmt gojq \
-      sql-formatter gotestsum markdownfmt gocover-cobertura gcov2lcov task gh; do
+      sql-formatter gotestsum markdownfmt jsonfmt gocover-cobertura gcov2lcov task gh; do
       v="$(go version -m "$(command -v "$b")" 2>/dev/null \
         | sed -n "s/^[[:space:]]*mod[[:space:]][^[:space:]]*[[:space:]]\([^[:space:]]*\).*/\1/p" \
         | head -n 1 || true)"

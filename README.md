@@ -34,7 +34,7 @@
 - Go 工具链（基座 `golang:1-trixie`，自动跟随最新稳定 Go）
 - UPX、nfpm、wixl（`wixl` + `wixl-data`，在 Linux 上编译 Windows MSI）
 - Node.js + npm + pnpm
-- sqlc、ent/entc、golangci-lint、govulncheck、shfmt、dockerfmt、yamlfmt、gojq、sql-formatter、gotestsum、markdownfmt、gocover-cobertura、gcov2lcov、task（都用 `go install -v`，CI 日志能看编译进度；有官方二进制的优先下载）
+- sqlc、ent/entc、golangci-lint、govulncheck、shfmt、dockerfmt、yamlfmt、gojq、sql-formatter、gotestsum、markdownfmt、jsonfmt、gocover-cobertura、gcov2lcov、task（都用 `go install -v`，CI 日志能看编译进度；有官方二进制的优先下载）
 - GitHub CLI（`gh`）与 CNB CLI（`cnb`）：官方二进制安装，`latest` 由 CI 构建前解析成具体版本
 - 基础命令：git、curl、make、jq、zip/unzip、pkg-config
 - 时区与语言：`TZ=Asia/Shanghai`、`LANG`/`LC_ALL`=`C.UTF-8`，已装 `tzdata`

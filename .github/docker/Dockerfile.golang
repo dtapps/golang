@@ -8,7 +8,7 @@
 # 镜像内容：
 #   Go 工具链 + UPX + nfpm + GoReleaser + Node.js/pnpm
 #   + sqlc / ent / golangci-lint / govulncheck / shfmt / dockerfmt / yamlfmt
-#   + gojq / sql-formatter / gotestsum / markdownfmt
+#   + gojq / sql-formatter / gotestsum / markdownfmt / jsonfmt
 #   + gocover-cobertura / gcov2lcov（覆盖率报告转换）
 #   + task（go-task：Taskfile 任务运行器）
 #   + GitHub CLI（gh）/ CNB CLI（cnb）
@@ -78,6 +78,7 @@ ARG IMAGE_SOURCE
 # https://github.com/wasilibs/go-sql-formatter/releases
 # https://github.com/gotestyourself/gotestsum/releases
 # https://github.com/Kunde21/markdownfmt/releases
+# https://github.com/mitranim/jsonfmt
 # https://github.com/boumenot/gocover-cobertura/releases
 # https://github.com/jandelgado/gcov2lcov/releases
 # https://github.com/cli/cli/releases
@@ -99,6 +100,7 @@ ARG GOJQ_VERSION=latest
 ARG GOSQLFORMATTER_VERSION=latest
 ARG GOTESTSUM_VERSION=latest
 ARG MARKDOWNFMT_VERSION=latest
+ARG JSONFMT_VERSION=latest
 ARG GOCOVER_COBERTURA_VERSION=latest
 ARG GCOV2LCOV_VERSION=latest
 ARG TASK_VERSION=latest
@@ -263,8 +265,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go install -v golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}; \
     echo "[${TARGETPLATFORM:-unknown}] ==> govulncheck 安装完成 (${GOVULNCHECK_VERSION})"
 
-# 5.3 格式化与数据处理：shfmt / dockerfmt / yamlfmt / gojq / markdownfmt / sql-formatter
-# markdownfmt 没有官方二进制，其余五个优先下载。
+# 5.3 格式化与数据处理：shfmt / dockerfmt / yamlfmt / gojq / markdownfmt / sql-formatter / jsonfmt
+# markdownfmt / jsonfmt 没有官方二进制，其余优先下载。
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     set -eux; \
@@ -282,6 +284,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     echo "[${TARGETPLATFORM:-unknown}] ==> gojq 安装完成 (${GOJQ_VERSION})"; \
     go install -v github.com/Kunde21/markdownfmt/v3/cmd/markdownfmt@${MARKDOWNFMT_VERSION}; \
     echo "[${TARGETPLATFORM:-unknown}] ==> markdownfmt 安装完成 (${MARKDOWNFMT_VERSION})"; \
+    go install -v github.com/mitranim/jsonfmt/jsonfmt@${JSONFMT_VERSION}; \
+    echo "[${TARGETPLATFORM:-unknown}] ==> jsonfmt 安装完成 (${JSONFMT_VERSION})"; \
     install-tool sql-formatter "${GOSQLFORMATTER_VERSION}" \
     || go install -v github.com/wasilibs/go-sql-formatter/v15/cmd/sql-formatter@${GOSQLFORMATTER_VERSION}; \
     echo "[${TARGETPLATFORM:-unknown}] ==> go-sql-formatter 安装完成 (${GOSQLFORMATTER_VERSION})"
@@ -362,7 +366,7 @@ LABEL org.opencontainers.image.source="${IMAGE_SOURCE}" \
     org.opencontainers.image.revision="${VCS_REF}" \
     org.opencontainers.image.created="${BUILD_DATE}" \
     org.opencontainers.image.version="${IMAGE_VERSION}" \
-    org.opencontainers.image.description="Golang 构建环境：Go 工具链 + UPX + nfpm + GoReleaser + Node.js/pnpm + sqlc、ent、golangci-lint、govulncheck、shfmt、dockerfmt、yamlfmt、gojq、sql-formatter、gotestsum、markdownfmt、task、gh、cnb、wixl、gocover-cobertura、gcov2lcov" \
+    org.opencontainers.image.description="Golang 构建环境：Go 工具链 + UPX + nfpm + GoReleaser + Node.js/pnpm + sqlc、ent、golangci-lint、govulncheck、shfmt、dockerfmt、yamlfmt、gojq、sql-formatter、gotestsum、markdownfmt、jsonfmt、task、gh、cnb、wixl、gocover-cobertura、gcov2lcov" \
     org.opencontainers.image.licenses="MIT" \
     org.opencontainers.image.base.name="golang:${GO_VERSION}-${DEBIAN_VERSION}" \
     org.opencontainers.image.base.digest="${BASE_DIGEST}"
