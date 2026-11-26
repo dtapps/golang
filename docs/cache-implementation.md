@@ -178,14 +178,22 @@ v[0-9]*) printf 'NODE_VERSION=%s\n' "${node_tag#v}" ;;
 *) echo "无法解析 Node.js 版本（得到：${node_tag:-空}）" >&2; exit 1 ;;
 esac
 
-# pnpm：npm registry 的 pnpm@latest
-pnpm_ver="$(curl -fsSL "${NPM_REGISTRY%/}/pnpm/latest" \
-  | grep -oE '"version"[[:space:]]*:[[:space:]]*"[0-9][^"]*"' | head -n 1 \
-  | sed 's/.*"\([0-9][^"]*\)"$/\1/')"
-case "${pnpm_ver}" in
-[0-9]*) printf 'PNPM_VERSION=%s\n' "${pnpm_ver}" ;;
-*) echo "无法解析 pnpm 版本（得到：${pnpm_ver:-空}）" >&2; exit 1 ;;
-esac
+# npm 全局 CLI：npm registry 的 <pkg>@latest（pnpm 与三个部署 CLI）
+for pair in \
+  PNPM_VERSION=pnpm \
+  EDGEONE_VERSION=edgeone \
+  WRANGLER_VERSION=wrangler \
+  ESA_CLI_VERSION=esa-cli; do
+  var="${pair%%=*}"
+  pkg="${pair#*=}"
+  pkg_ver="$(curl -fsSL "${NPM_REGISTRY%/}/${pkg}/latest" \
+    | grep -oE '"version"[[:space:]]*:[[:space:]]*"[0-9][^"]*"' | head -n 1 \
+    | sed 's/.*"\([0-9][^"]*\)"$/\1/')"
+  case "${pkg_ver}" in
+  [0-9]*) printf '%s=%s\n' "${var}" "${pkg_ver}" ;;
+  *) echo "无法解析 ${pkg} 版本（得到：${pkg_ver:-空}）" >&2; exit 1 ;;
+  esac
+done
 RESOLVE_EOF
 }
 ```
@@ -195,7 +203,7 @@ RESOLVE_EOF
 ```sh
 DOCKERFILE_GOPROXY="$(read_env GOPROXY "$DOCKERFILE")"
 NPM_REGISTRY="$(read_npm_registry "$DOCKERFILE")"
-TOOL_VARS="$(dockerfile_tool_vars "$DOCKERFILE") UPX_VERSION NODE_VERSION PNPM_VERSION"
+TOOL_VARS="$(dockerfile_tool_vars "$DOCKERFILE") UPX_VERSION NODE_VERSION PNPM_VERSION EDGEONE_VERSION WRANGLER_VERSION ESA_CLI_VERSION"
 
 resolved_versions=""
 if resolved_versions="$(resolve_versions)"; then
@@ -358,6 +366,9 @@ docker buildx build --progress=plain ... 2>&1 | grep -E 'CACHED|RUN '
     UPX_VERSION=5.3.0
     NODE_VERSION=26.13.0
     PNPM_VERSION=12.16.1
+    EDGEONE_VERSION=1.7.7
+    WRANGLER_VERSION=4.168.0
+    ESA_CLI_VERSION=1.0.14
 ```
 
 如果这里回退成了 `latest`，说明解析失败，缓存不会生效（但构建仍然正确）。

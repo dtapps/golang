@@ -200,6 +200,9 @@ CNB_CLI_VERSION=cnb
 UPX_VERSION=upx
 NODE_VERSION=node
 PNPM_VERSION=pnpm
+EDGEONE_VERSION=edgeone
+WRANGLER_VERSION=wrangler
+ESA_CLI_VERSION=esa-cli
 "
 
 # 从 Dockerfile 提取 go install 用到的版本变量（去重、排序）
@@ -260,14 +263,22 @@ v[0-9]*) printf 'NODE_VERSION=%s\n' "${node_tag#v}" ;;
 *) echo "无法解析 Node.js 版本（得到：${node_tag:-空}），本次用 latest" >&2 ;;
 esac
 
-# pnpm：npm registry 的 pnpm@latest
-pnpm_ver="$(curl -fsSL "${NPM_REGISTRY%/}/pnpm/latest" 2>/dev/null \
-  | grep -oE '"version"[[:space:]]*:[[:space:]]*"[0-9][^"]*"' | head -n 1 \
-  | sed 's/.*"\([0-9][^"]*\)"$/\1/' || true)"
-case "${pnpm_ver}" in
-[0-9]*) printf 'PNPM_VERSION=%s\n' "${pnpm_ver}" ;;
-*) echo "无法解析 pnpm 版本（得到：${pnpm_ver:-空}），本次用 latest" >&2 ;;
-esac
+# npm 全局 CLI：npm registry 的 <pkg>@latest（pnpm 与三个部署 CLI）
+for pair in \
+  PNPM_VERSION=pnpm \
+  EDGEONE_VERSION=edgeone \
+  WRANGLER_VERSION=wrangler \
+  ESA_CLI_VERSION=esa-cli; do
+  var="${pair%%=*}"
+  pkg="${pair#*=}"
+  pkg_ver="$(curl -fsSL "${NPM_REGISTRY%/}/${pkg}/latest" 2>/dev/null \
+    | grep -oE '"version"[[:space:]]*:[[:space:]]*"[0-9][^"]*"' | head -n 1 \
+    | sed 's/.*"\([0-9][^"]*\)"$/\1/' || true)"
+  case "${pkg_ver}" in
+  [0-9]*) printf '%s=%s\n' "${var}" "${pkg_ver}" ;;
+  *) echo "无法解析 ${pkg} 版本（得到：${pkg_ver:-空}），本次用 latest" >&2 ;;
+  esac
+done
 
 # CNB CLI：cnb.cool 的 Releases 页面第一个 x.y.z（版本号不带 v）
 cnb_ver="$(curl -fsSL "https://cnb.cool/cnb/skills/cnb-skill/-/releases" 2>/dev/null \
@@ -358,7 +369,7 @@ MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2)"
 # 解析失败不阻断构建：回退 latest，由 Dockerfile 在构建时自行解析（缓存不生效）。
 DOCKERFILE_GOPROXY="$(read_env GOPROXY "$DOCKERFILE_GOLANG")"
 NPM_REGISTRY="$(read_npm_registry "$DOCKERFILE_GOLANG")"
-TOOL_VARS="$(dockerfile_tool_vars "$DOCKERFILE_GOLANG") UPX_VERSION NODE_VERSION PNPM_VERSION CNB_CLI_VERSION"
+TOOL_VARS="$(dockerfile_tool_vars "$DOCKERFILE_GOLANG") UPX_VERSION NODE_VERSION PNPM_VERSION CNB_CLI_VERSION EDGEONE_VERSION WRANGLER_VERSION ESA_CLI_VERSION"
 
 # 自检：Dockerfile 里出现的 go install 版本变量都要在 GO_TOOL_MODULES 里登记
 missing_modules=""
@@ -562,7 +573,8 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     [ "$got" = "$EXPECT_GO" ] || fail="$fail go-version($got)"
     for b in go node npm pnpm git curl make jq zip unzip pkg-config upx nfpm \
       goreleaser sqlc ent entc golangci-lint govulncheck shfmt dockerfmt yamlfmt gojq \
-      sql-formatter gotestsum markdownfmt jsonfmt gocover-cobertura gcov2lcov task gh cnb wixl; do
+      sql-formatter gotestsum markdownfmt jsonfmt gocover-cobertura gcov2lcov task gh cnb wixl \
+      edgeone wrangler esa-cli; do
       command -v "$b" >/dev/null 2>&1 || fail="$fail bin:$b"
     done
     # 时区生效：TZ=Asia/Shanghai 下偏移必须是 +0800（tzdata 已装且 zoneinfo 可用）
@@ -573,7 +585,8 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     # 版本命令实际跑一遍：工具默认 @latest 自动追新后，只查 presence
     # 挡不住装坏的二进制。--version / version / -v 逐个兜底，
     # 输出丢弃，仅以退出码计 fail。
-    for b in node npm pnpm upx nfpm goreleaser sqlc golangci-lint gojq shfmt gotestsum task gh cnb wixl; do
+    for b in node npm pnpm upx nfpm goreleaser sqlc golangci-lint gojq shfmt gotestsum task gh cnb wixl \
+      edgeone wrangler esa-cli; do
       command -v "$b" >/dev/null 2>&1 || continue
       "$b" --version >/dev/null 2>&1 \
         || "$b" version >/dev/null 2>&1 \
@@ -593,6 +606,13 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     done
     printf "TOOLVER node=%s\n" "$(node -v 2>/dev/null | sed "s/^v//" || true)"
     printf "TOOLVER pnpm=%s\n" "$(pnpm -v 2>/dev/null || true)"
+    # npm 全局 CLI 不是 Go 编译的，--version 输出格式各异（edgeone 是整幅横幅），
+    # 统一从全局 node_modules 的 package.json 取版本。
+    npm_root="$(npm root -g 2>/dev/null || true)"
+    for p in edgeone wrangler esa-cli; do
+      printf "TOOLVER %s=%s\n" "$p" \
+        "$(node -p "require(process.argv[1]).version" "$npm_root/$p/package.json" 2>/dev/null || true)"
+    done
     printf "TOOLVER upx=%s\n" "$(upx --version 2>/dev/null \
       | sed -n "s/^upx \([0-9][0-9.]*\).*/\1/p" | head -n 1 || true)"
     # cnb 不是 Go 编译的二进制，go version -m 读不到，直接取 --version 输出

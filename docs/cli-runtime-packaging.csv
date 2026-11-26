@@ -4,6 +4,9 @@ go,Go 工具链,基础镜像自带；go build / go test / go install；ARG GO_VE
 node,Node.js 运行时,官方 tar.xz 解压到 /usr/local；ARG NODE_VERSION,全部镜像（基座安装，变体继承）
 npm,Node 包管理,随 Node.js 一起提供,全部镜像（基座安装，变体继承）
 pnpm,Node 包管理,npm 全局安装；ARG PNPM_VERSION；CNB 侧配腾讯云 registry,全部镜像（基座安装，变体继承）
+edgeone,网站部署 CLI,腾讯 EdgeOne Pages / Functions；npm 全局安装；ARG EDGEONE_VERSION；CNB 侧配腾讯云 registry,全部镜像（基座安装，变体继承）
+wrangler,网站部署 CLI,Cloudflare Workers；npm 全局安装；ARG WRANGLER_VERSION；附带 workerd 运行时,全部镜像（基座安装，变体继承）
+esa-cli,网站部署 CLI,阿里云 ESA Pages / Functions；npm 全局安装（同时提供 esa 命令）；ARG ESA_CLI_VERSION,全部镜像（基座安装，变体继承）
 打包与分发,,,
 upx,二进制压缩,压缩 ELF / PE 可执行文件；/usr/local/bin/upx，ARG UPX_VERSION,全部镜像（基座安装，变体继承）
 nfpm,Linux 包打包,纯 Go 生成 .deb / .rpm / .apk / .tar.gz；ARG NFPM_VERSION,全部镜像（基座安装，变体继承）

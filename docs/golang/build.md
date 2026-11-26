@@ -101,6 +101,9 @@ docker run --rm golang:local sh -c '
   go version
   node -v
   pnpm -v
+  edgeone --version
+  wrangler --version
+  esa-cli --version
   sqlc version
   golangci-lint version
   upx --version
@@ -169,7 +172,7 @@ arm64 在 amd64 机器上依赖 QEMU/binfmt；GitHub workflow 用 `docker/setup-
 1. 解析 Dockerfile 的 `GO_VERSION` / `DEBIAN_VERSION`，可选被 `version` 输入覆盖。
 2. 起一次性容器执行 `go version`，得到实际版本（如 `1.27.3`）。
 3. 读取上游 `golang:<版本>-<代号>` 的 index digest。
-4. 再起一次性容器解析工具版本：Go 工具走 `go list -m`（模块路径见脚本里的 `GO_TOOL_MODULES`），UPX / Node.js / pnpm 走各自的上游索引，得到 `v1.31.1` 这种具体版本号。**按来源逐个解析**：某一项失败只跳过它自己（回退 `latest` 并打警告），不会让整段解析崩掉——否则所有工具会一起退化成 `latest`，层缓存键永远不变、工具再也升不上去。解析脚本以 base64 随 `sh -c` 传给容器（不走 `sh -s` 的 stdin）：CNB 上 `docker run -i ... sh -s <<EOF` 可能拿到空 stdin，`sh` 读到空脚本静默退出 0，同样表现为「全部 latest」。解析结果为空时脚本会单独告警。
+4. 再起一次性容器解析工具版本：Go 工具走 `go list -m`（模块路径见脚本里的 `GO_TOOL_MODULES`），UPX / Node.js 走各自的上游索引，pnpm 与 edgeone / wrangler / esa-cli 走 npm registry，得到 `v1.31.1` 这种具体版本号。**按来源逐个解析**：某一项失败只跳过它自己（回退 `latest` 并打警告），不会让整段解析崩掉——否则所有工具会一起退化成 `latest`，层缓存键永远不变、工具再也升不上去。解析脚本以 base64 随 `sh -c` 传给容器（不走 `sh -s` 的 stdin）：CNB 上 `docker run -i ... sh -s <<EOF` 可能拿到空 stdin，`sh` 读到空脚本静默退出 0，同样表现为「全部 latest」。解析结果为空时脚本会单独告警。
 5. 一次多架构构建并推送 `golang:<go 版本>`，工具版本以 `--build-arg` 传入。
 6. 派生 `<go 版本>-linux-{amd64,arm64}`。
 7. amd64 冒烟（工具链齐全、版本命令可执行、fnpack 不存在；顺带用 `dpkg-query` 取 `wixl` 版本带回来）。
@@ -268,10 +271,10 @@ viva 镜像（`.cnb/scripts/build-viva.sh` / `.github/scripts/build-viva.sh` / `
 golang 镜像：
 
 - `go version` 与解析出的版本一致
-- 以下命令都存在：`go node npm pnpm git curl make jq zip unzip pkg-config upx nfpm goreleaser sqlc ent entc golangci-lint govulncheck shfmt dockerfmt yamlfmt gojq sql-formatter gotestsum markdownfmt jsonfmt gocover-cobertura gcov2lcov task gh cnb wixl`
+- 以下命令都存在：`go node npm pnpm git curl make jq zip unzip pkg-config upx nfpm goreleaser sqlc ent entc golangci-lint govulncheck shfmt dockerfmt yamlfmt gojq sql-formatter gotestsum markdownfmt jsonfmt gocover-cobertura gcov2lcov task gh cnb wixl edgeone wrangler esa-cli`
 - `date +%z` 为 `+0800`（`TZ=Asia/Shanghai` 生效、`tzdata` 到位）
 - 运行时 git 放开（GitHub / CNB / GitLab 三侧镜像，默认关）：容器带 `CI=true` + 平台变量（`GITHUB_ACTIONS=true` / `CNB=true` / `GITLAB_CI=true`）+ 显式开关 `GIT_SHIM_SAFE_DIRECTORY=true` 时调用一次 `git` 后系统级 `safe.directory` 含 `*`；缺开关或都不带时不含（`git` 是指向包装脚本的 `/usr/local/bin/git`；第一次放开还会在 stderr 打一行 `git-shim: 已登记 safe.directory …`，可直接在日志里确认）
-- 以下工具的版本命令能实际执行（`--version` / `version` / `-v` 任一成功，防 latest 升级装进坏二进制）：`node npm pnpm upx nfpm goreleaser sqlc golangci-lint gojq shfmt gotestsum task gh cnb wixl`
+- 以下工具的版本命令能实际执行（`--version` / `version` / `-v` 任一成功，防 latest 升级装进坏二进制）：`node npm pnpm upx nfpm goreleaser sqlc golangci-lint gojq shfmt gotestsum task gh cnb wixl edgeone wrangler esa-cli`
 - `fnpack` **不存在**
 
 fnpack 镜像：

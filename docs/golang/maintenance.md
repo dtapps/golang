@@ -40,6 +40,9 @@
 | nfpm              | `NFPM_VERSION`              |
 | Node.js           | `NODE_VERSION`              |
 | pnpm              | `PNPM_VERSION`              |
+| edgeone           | `EDGEONE_VERSION`           |
+| wrangler          | `WRANGLER_VERSION`          |
+| esa-cli           | `ESA_CLI_VERSION`           |
 | sqlc              | `SQLC_VERSION`              |
 | ent / entc        | `ENT_VERSION`               |
 | golangci-lint     | `GOLANGCI_LINT_VERSION`     |
