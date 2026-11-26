@@ -270,6 +270,7 @@ golang 镜像：
 - `go version` 与解析出的版本一致
 - 以下命令都存在：`go node npm pnpm git curl make jq zip unzip pkg-config upx nfpm goreleaser sqlc ent entc golangci-lint govulncheck shfmt dockerfmt yamlfmt gojq sql-formatter gotestsum markdownfmt jsonfmt gocover-cobertura gcov2lcov task gh cnb wixl`
 - `date +%z` 为 `+0800`（`TZ=Asia/Shanghai` 生效、`tzdata` 到位）
+- 运行时 git 放开（GitHub / CNB / GitLab 三侧镜像，默认关）：容器带 `CI=true` + 平台变量（`GITHUB_ACTIONS=true` / `CNB=true` / `GITLAB_CI=true`）+ 显式开关 `GIT_SHIM_SAFE_DIRECTORY=true` 时调用一次 `git` 后系统级 `safe.directory` 含 `*`；缺开关或都不带时不含（`git` 是指向包装脚本的 `/usr/local/bin/git`；第一次放开还会在 stderr 打一行 `git-shim: 已登记 safe.directory …`，可直接在日志里确认）
 - 以下工具的版本命令能实际执行（`--version` / `version` / `-v` 任一成功，防 latest 升级装进坏二进制）：`node npm pnpm upx nfpm goreleaser sqlc golangci-lint gojq shfmt gotestsum task gh cnb wixl`
 - `fnpack` **不存在**
 

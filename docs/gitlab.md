@@ -241,6 +241,8 @@ latest                    latest
 | 元数据     | Step Summary + artifact                     | job artifacts                                        |
 | 磁盘准备   | 删除预装 SDK，释放空间                      | 不需要（dind 用的是 runner 自己的磁盘）              |
 
+镜像内容三侧一致，包括 git 包装：`safe.directory` 自动登记默认关，显式 `GIT_SHIM_SAFE_DIRECTORY=true` 且 `CI=true` + 平台变量（GitLab 为 `GITLAB_CI=true`，runner 自动带）时才放开；在 `.gitlab-ci.yml` 的 `variables` 里给这个开关即可，详见 [golang/dockerfile.md](golang/dockerfile.md#安装顺序) 第 6 条。
+
 ## 常见问题
 
 - **日志停在某一行、一行错误都没有就 `exit code 1`**：GitLab Runner 生成的包装脚本是 `set -eo pipefail`（GitHub Actions 默认的 `bash -e` 没有 pipefail）。脚本里凡是 `grep ... | head ...` 这种「匹配不到也算正常」的 pipeline，在 pipefail 下整条返回 1，赋值语句跟着返回 1，`set -e` 会在无任何输出的情况下直接杀掉作业——最典型的就是读 Dockerfile 的 `GOPROXY=`，而 GitLab 侧 Dockerfile 本来就没有这一行。解析型 helper 一律以 `|| true` 收尾（匹配不到 = 空值），`cleanup` 里也补了「脚本静默退出」的提示，看到它就说明又冒出一条没兜住的 pipeline。

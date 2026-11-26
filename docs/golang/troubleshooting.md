@@ -63,6 +63,20 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 - 自己 `FROM` 本镜像时如果覆盖了 `TZ`，记得同样重建 `/etc/localtime`；挂载宿主 `/etc/localtime` 则以挂载为准。
 - 二进制/日志里的时间是构建时写入的，改了时区只影响之后新构建的产物。
 
+### 容器内 git 报 dubious ownership
+
+症状：`fatal: detected dubious ownership in repository at '/workspace'`，`git status` / `git rev-parse` 全部失败。
+
+原因：工作区是 runner 以 bind mount 挂进容器的，属主是 runner 用户；容器内进程是 root，git 2.35.2+ 默认拒绝这种仓库。
+
+- GitHub 侧、CNB 侧与 GitLab 侧镜像都带 git 包装，但**默认关**：要显式给 `GIT_SHIM_SAFE_DIRECTORY=true`，且容器里有 `CI=true` 与平台变量（GitHub 是 `GITHUB_ACTIONS=true`，Actions 的 job 容器会自动带上；CNB 是 `CNB=true`，由流水线容器带上；GitLab 是 `GITLAB_CI=true`，runner 自动带上）时，第一次调用 git 才会由镜像里的 `/usr/local/bin/git` 包装脚本把 `safe.directory '*'` 写进 `/etc/gitconfig`（非 root 回退 `--global`），随后透传给 `/usr/bin/git`。缺任何一项都只透传。
+- 本仓库 action 的 `docker run` 已自动带 `-e GIT_SHIM_SAFE_DIRECTORY=true`；GitLab 侧在 `.gitlab-ci.yml` 里给 `variables: GIT_SHIM_SAFE_DIRECTORY: "true"`；自己写 `docker run` 的 workflow 需要手动加这个 `-e`，否则不会放开。
+- 不能靠镜像 ENTRYPOINT：Actions 的 job 容器会被 runner 强制 `--entrypoint tail`，本仓库 action 的 `docker run` 也用 `--entrypoint` 覆盖 shell，CNB / GitLab 平台与调用方式是否覆盖也不可控，所以做成了 git 包装。
+- 本地 `docker run` 没有这些变量 → 不会写：需要时加对应的 `-e CI=true -e GITHUB_ACTIONS=true -e GIT_SHIM_SAFE_DIRECTORY=true`（GitHub 侧镜像）、`-e CI=true -e CNB=true -e GIT_SHIM_SAFE_DIRECTORY=true`（CNB 侧镜像）或 `-e CI=true -e GITLAB_CI=true -e GIT_SHIM_SAFE_DIRECTORY=true`（GitLab 侧镜像），或在容器内手动执行一次 `git config --system --add safe.directory '*'`。
+- GitLab 侧镜像没有这层包装：在容器内执行一次，或在 workflow 的 `docker run` 命令串前拼上同一条。
+- 排查是否生效：容器里第一次调用 git 会向 stderr 打一行 `git-shim: 已登记 safe.directory '*'（system 或 global），当前仓库 HEAD=…`（每容器一次，标记文件在 `/tmp`）；两处都写不进去则每次调用都打失败行。日志打到 stderr 而不是 stdout，避免污染 `git rev-parse` 这类被脚本捕获的输出。
+- 这条配置写在容器内的 `/etc/gitconfig`（或 `$HOME/.gitconfig`）里，镜像层和宿主机都不受影响。
+
 ### 工具版本没跟着升级
 
 症状：上游发了新版，镜像里的工具还是旧版本。

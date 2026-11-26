@@ -415,11 +415,16 @@ runs:
         fi
 
         echo "镜像 ${image_ref}；容器内工作目录 ${container_wd}"
+        # 把 CI / GITHUB_ACTIONS 带进容器，并显式打开 git 包装脚本的 safe.directory
+        # 登记（镜像里该项默认关闭；工作区是 runner 用户的 bind mount，容器内是 root）
         docker run --rm \
           -v "${GITHUB_WORKSPACE}:/workspace" \
           -v "${GITHUB_ACTION_PATH}/scripts:/opt/go-gui-tools:ro" \
           -w "${container_wd}" \
           -e CGO_ENABLED=1 \
+          -e CI \
+          -e GITHUB_ACTIONS \
+          -e GIT_SHIM_SAFE_DIRECTORY=true \
           --entrypoint "${shell_bin}" \
           "${image_ref}" "$@" "${BUILD_CMD}"
 

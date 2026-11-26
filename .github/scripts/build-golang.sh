@@ -546,6 +546,9 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     done
     # 时区生效：TZ=Asia/Shanghai 下偏移必须是 +0800（tzdata 已装且 zoneinfo 可用）
     [ "$(date +%z)" = "+0800" ] || fail="$fail tz($(date +%z))"
+    # git 必须是镜像里的包装脚本（运行时按 CI 环境放开 safe.directory）
+    git_path="$(command -v git 2>/dev/null || true)"
+    [ "$git_path" = "/usr/local/bin/git" ] || fail="$fail git-shim($git_path)"
     # 版本命令实际跑一遍：工具默认 @latest 自动追新后，只查 presence
     # 挡不住装坏的二进制。--version / version / -v 逐个兜底，
     # 输出丢弃，仅以退出码计 fail。
@@ -582,6 +585,28 @@ case "${smoke_output}" in
   *SMOKE_OK*) : ;;
   *) die "golang 镜像冒烟测试输出异常，latest 未提升：${smoke_output}" ;;
 esac
+
+# git 包装脚本的运行时判断：调用一次 git，看系统级 safe.directory 有没有被写上。
+# 开关默认关：只有 CI=true + GITHUB_ACTIONS=true + GIT_SHIM_SAFE_DIRECTORY=true 才写；
+# 三种环境都过一遍；这里是运行时验证，和镜像构建环境无关。
+git_safe_probe() (
+  docker run --rm --platform linux/amd64 "$@" "${IMAGE}:${STAMP}" \
+    sh -eu -c 'git --version >/dev/null; git config --system --get-all safe.directory 2>/dev/null || true'
+)
+
+git_safe_ci="$(git_safe_probe -e CI=true -e GITHUB_ACTIONS=true -e GIT_SHIM_SAFE_DIRECTORY=true)"
+case "${git_safe_ci}" in
+  *'*'*) : ;;
+  *) die "GitHub Actions 容器 + 显式开关下 git 未自动放开 safe.directory（得到：${git_safe_ci:-空}），latest 未提升" ;;
+esac
+
+git_safe_plain="$(git_safe_probe)"
+[ -z "${git_safe_plain}" ] \
+  || die "非 CI 环境不应写 safe.directory（得到：${git_safe_plain}），latest 未提升"
+
+git_safe_ci_only="$(git_safe_probe -e CI=true -e GITHUB_ACTIONS=true)"
+[ -z "${git_safe_ci_only}" ] \
+  || die "没给 GIT_SHIM_SAFE_DIRECTORY=true 时不应写 safe.directory（得到：${git_safe_ci_only}），latest 未提升"
 WIXL_VERSION="$(printf '%s' "${smoke_output}" \
   | sed -n 's/.*SMOKE_OK wixl=\([^[:space:]]*\).*/\1/p' | head -n 1)"
 [ -n "${WIXL_VERSION}" ] || WIXL_VERSION="unknown"

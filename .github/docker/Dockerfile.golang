@@ -13,6 +13,7 @@
 #   + task（go-task：Taskfile 任务运行器）
 #   + GitHub CLI（gh）/ CNB CLI（cnb）
 #   + wixl（编译 Windows MSI 用）
+#   + git 包装（默认关；GitHub Actions 容器里给 GIT_SHIM_SAFE_DIRECTORY=true 才放开 safe.directory）
 #
 # 工具版本默认 latest，构建时自动解析最新版（详见下方版本变量注释块）。
 # ===================================================================
@@ -350,6 +351,16 @@ RUN set -eux; \
     rm -f /tmp/cnb; \
     echo "[${TARGETPLATFORM:-unknown}] --- CNB CLI 安装的 ---"; \
     cnb --version
+
+# 5.8 容器内 git 可按需放开（运行时判断，仅 GitHub Actions 容器）
+# Actions 把工作区 bind mount 进容器（属主是 runner 用户，容器内是 root），git 会以
+# dubious ownership 拒绝操作。不能挂 ENTRYPOINT：Actions 的 job 容器被 runner 强制
+# `--entrypoint tail`，本仓库 action 的 docker run 也用 `--entrypoint` 覆盖 shell，
+# 两种主要用法都跑不到镜像 ENTRYPOINT。改为 git 同名包装：调用时看见 CI=true、
+# GITHUB_ACTIONS=true 且显式 GIT_SHIM_SAFE_DIRECTORY=true 才登记 safe.directory
+# （默认关，不给这个变量就只透传），随后 exec /usr/bin/git。
+# 只在 GitHub 侧这份 Dockerfile 里：CNB / GitLab 侧各自维护，不继承本层。
+COPY --chmod=0755 .github/docker/git-shim.sh /usr/local/bin/git
 
 # 6. 清空所有 apt 缓存（保留 wget / xz-utils，不卸载）
 RUN apt-get autoremove -y \

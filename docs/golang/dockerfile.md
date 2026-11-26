@@ -1,6 +1,6 @@
 # Dockerfile 解析
 
-三个平台各有一份实现，安装步骤与工具版本一致；镜像源按平台不同（GitHub / GitLab 用默认/直连，CNB 用腾讯云与 DaoCloud，并额外给 Go module 配了多源回退），这是三份文件的主要差异：
+三个平台各有一份实现，安装步骤与工具版本一致（GitHub / CNB / GitLab 三侧各装一层 git 包装脚本，显式打开 `GIT_SHIM_SAFE_DIRECTORY=true` 并处于对应平台 CI 容器时自动放开 `safe.directory`，见第 1 节第 6 条）；镜像源按平台不同（GitHub / GitLab 用默认/直连，CNB 用腾讯云与 DaoCloud，并额外给 Go module 配了多源回退），这是三份文件的主要差异：
 
 | 镜像   | CNB 侧                          | GitHub 侧                          | GitLab 侧                          |
 |--------|---------------------------------|------------------------------------|------------------------------------|
@@ -67,8 +67,9 @@ if [ -n "${NODE_MIRROR}" ]; then NODE_BASE="${NODE_MIRROR%/}/nodejs.org/dist"; e
    - `--mount=type=cache,target=/root/.cache/go-build`：编译缓存
 
    缓存挂载不进镜像层，所以不再需要「同一层内 `rm -rf /go/pkg/mod`」那种清理；拆层是为了让某个工具发版时只重建它自己那一层。`-v` 只是让日志可读，不影响产物；`build-golang.sh` 的 `dockerfile_tool_vars` 用 `grep -o 'go install[^@;]*@${VAR}'` 提取版本变量，所以这里在 `go install` 与包路径之间再加别的 flag 也不会漏检。
-6. **清理**：保留 `wget` / `xz-utils` 等基础工具，不做 purge；末尾一层统一 `apt-get autoremove` / `apt-get clean`，并清掉 `/var/lib/apt/lists/*`、`/tmp`、`/root/.npm`。
-7. **OCI 元数据标签**：放在文件最后。`BUILD_DATE` / `VCS_REF` / `IMAGE_VERSION` 每次都变，放前面会让 apt、Node、`go install` 这些层的缓存键跟着每次提交一起变。
+6. **容器内 git 可按需放开（三侧各有包装）**：工作区以 bind mount 挂进容器，属主与容器内进程的用户不一致，而容器内进程是 root，git 会以 dubious ownership 拒绝操作。判断只能放在运行时，而且不能挂镜像 ENTRYPOINT：Actions 的 job 容器会被 runner 强制 `--entrypoint tail`，本仓库 action 的 `docker run` 也用 `--entrypoint` 覆盖 shell，CNB / GitLab 平台与调用方式是否会覆盖 ENTRYPOINT 也不可控。所以三侧各装一层 `/usr/local/bin/git` 包装（`.github/docker/git-shim.sh`、`.cnb/docker/git-shim.sh`、`.gitlab/docker/git-shim.sh`）：**默认关**，调用 git 时要同时满足 `CI=true`、平台变量（`GITHUB_ACTIONS=true` / `CNB=true` / `GITLAB_CI=true`）和显式开关 `GIT_SHIM_SAFE_DIRECTORY=true` 才 `git config --system --replace-all safe.directory '*'`（非 root 回退 `--global`），随后透传给 `/usr/bin/git`；缺任何一项都只透传、git 行为不变。平台变量由对应 CI 容器自动带上；开关需要显式传——本仓库 action 的 `docker run` 已自动带 `-e GIT_SHIM_SAFE_DIRECTORY=true`，GitLab 侧在 `.gitlab-ci.yml` 里给 `variables: GIT_SHIM_SAFE_DIRECTORY: "true"`，直接 `docker run` 镜像的用户要自己加。冒烟三种环境都验：三变量齐全 → 有 `*`，都不给 → 没有，`CI` + 平台变量但没开关 → 没有。登记结果会向 stderr 打一行 `git-shim: 已登记 safe.directory '*'（system|global）…`，每容器只打一次（`/tmp` 标记文件），日志里能直接看出有没有生效；两处都写不进去时每次调用都打失败行。
+7. **清理**：保留 `wget` / `xz-utils` 等基础工具，不做 purge；末尾一层统一 `apt-get autoremove` / `apt-get clean`，并清掉 `/var/lib/apt/lists/*`、`/tmp`、`/root/.npm`。
+8. **OCI 元数据标签**：放在文件最后。`BUILD_DATE` / `VCS_REF` / `IMAGE_VERSION` 每次都变，放前面会让 apt、Node、`go install` 这些层的缓存键跟着每次提交一起变。
 
 > 所有 `echo` 都带 `[${TARGETPLATFORM:-unknown}]` 前缀（BuildKit 自动提供的目标平台，需要在 stage 里 `ARG TARGETPLATFORM` 声明才能进 `RUN` 的环境）：`buildx` 多架构构建时同一个 `RUN` 会按 `linux/amd64`、`linux/arm64` 各跑一遍，日志里连着出现两遍「--- UPX 安装的 ---」是正常的，前缀能直接看出当前是哪一架构、不是重复安装。用旧版非 BuildKit 的 `docker build` 时显示 `unknown`。
 
