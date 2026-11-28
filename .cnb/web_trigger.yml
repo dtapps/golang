@@ -1,8 +1,8 @@
 branch:
   - buttons:
       - name: 打包 Golang 镜像（多架构 amd64 + arm64）
-        description: 构建并推送 golang 基础镜像（Go 版本：${version}，amd64 + arm64 多架构），产出版本、latest 与单平台标签；不含 fnpack / wails3 / wails2 / fyne / mygo / gio
-          / nsgo / viva / asuka
+        description: 构建并推送 golang 基础镜像（Go 版本：${version}，amd64 + arm64 多架构），产出版本、latest 与单平台标签；不含 fnpack / wails3 / wails2
+          / fyne / mygo / gio / nsgo / viva / asuka
         event: web_trigger_build_golang # 触发的 CI 事件名
         permissions:
           roles:
@@ -38,7 +38,8 @@ branch:
             type: input
             default: ''
       - name: 打包 Golang + wails3 镜像（多架构 amd64 + arm64）
-        description: 基于已推送的 golang 基础镜像，构建并推送 golang/wails3（Go 版本：${version}，amd64 + arm64 多架构，含 GTK4 / WebKitGTK 与 wails3 CLI）
+        description: 基于已推送的 golang 基础镜像，构建并推送 golang/wails3（Go 版本：${version}，amd64 + arm64 多架构，含 GTK4 / WebKitGTK 与 wails3
+          CLI）
         event: web_trigger_build_wails3 # 触发的 CI 事件名
         permissions:
           roles:
@@ -59,7 +60,8 @@ branch:
             type: input
             default: ''
       - name: 打包 Golang + wails2 镜像（多架构 amd64 + arm64）
-        description: 基于已推送的 golang 基础镜像，构建并推送 golang/wails2（Go 版本：${version}，amd64 + arm64 多架构，含 GTK3 / WebKit2GTK 4.1 与 wails CLI）
+        description: 基于已推送的 golang 基础镜像，构建并推送 golang/wails2（Go 版本：${version}，amd64 + arm64 多架构，含 GTK3 / WebKit2GTK 4.1 与 wails
+          CLI）
         event: web_trigger_build_wails2 # 触发的 CI 事件名
         permissions:
           roles:
@@ -80,7 +82,8 @@ branch:
             type: input
             default: ''
       - name: 打包 Golang + fyne 镜像（多架构 amd64 + arm64）
-        description: 基于已推送的 golang 基础镜像，构建并推送 golang/fyne（Go 版本：${version}，amd64 + arm64 多架构，含 OpenGL / X11 / Wayland 开发包与 fyne CLI）
+        description: 基于已推送的 golang 基础镜像，构建并推送 golang/fyne（Go 版本：${version}，amd64 + arm64 多架构，含 OpenGL / X11 / Wayland 开发包与
+          fyne CLI）
         event: web_trigger_build_fyne # 触发的 CI 事件名
         permissions:
           roles:
@@ -101,7 +104,8 @@ branch:
             type: input
             default: ''
       - name: 打包 Golang + mygo 镜像（多架构 amd64 + arm64）
-        description: 基于已推送的 golang 基础镜像，构建并推送 golang/mygo（Go 版本：${version}，amd64 + arm64 多架构，含 GTK3 / WebKitGTK 4.1 开发包、无头运行库、mygo CLI 与 bun）
+        description: 基于已推送的 golang 基础镜像，构建并推送 golang/mygo（Go 版本：${version}，amd64 + arm64 多架构，含 GTK3 / WebKitGTK 4.1 开发包、无头运行库、mygo
+          CLI 与 bun）
         event: web_trigger_build_mygo # 触发的 CI 事件名
         permissions:
           roles:
@@ -128,8 +132,8 @@ branch:
             type: input
             default: ''
       - name: 打包 Golang + gio 镜像（多架构 amd64 + arm64）
-        description: 基于已推送的 golang 基础镜像，构建并推送 golang/gio（Go 版本：${version}，amd64 + arm64 多架构，含 EGL/GLES、X11、Wayland、Vulkan 开发包、无头运行库与 gogio
-          CLI）
+        description: 基于已推送的 golang 基础镜像，构建并推送 golang/gio（Go 版本：${version}，amd64 + arm64 多架构，含 EGL/GLES、X11、Wayland、Vulkan
+          开发包、无头运行库与 gogio CLI）
         event: web_trigger_build_gio # 触发的 CI 事件名
         permissions:
           roles:
@@ -150,8 +154,8 @@ branch:
             type: input
             default: ''
       - name: 打包 Golang + nsgo 镜像（多架构 amd64 + arm64）
-        description: 基于已推送的 golang 基础镜像，构建并推送 golang/nsgo（Go 版本：${version}，amd64 + arm64 多架构，含 GTK4 / WebKitGTK 6.0 / GStreamer 开发包、无头运行库与
-          nsgo CLI）
+        description: 基于已推送的 golang 基础镜像，构建并推送 golang/nsgo（Go 版本：${version}，amd64 + arm64 多架构，含 GTK4 / WebKitGTK 6.0 / GStreamer
+          开发包、无头运行库与 nsgo CLI）
         event: web_trigger_build_nsgo # 触发的 CI 事件名
         permissions:
           roles:
@@ -173,8 +177,8 @@ branch:
             type: input
             default: ''
       - name: 打包 Golang + viva 镜像（多架构 amd64 + arm64）
-        description: 基于已推送的 golang 基础镜像，构建并推送 golang/viva（Go 版本：${version}，amd64 + arm64 多架构，含 XCB / Vulkan、GTK3 / WebKit2GTK 4.1 开发包、无头运行库与
-          viva CLI）
+        description: 基于已推送的 golang 基础镜像，构建并推送 golang/viva（Go 版本：${version}，amd64 + arm64 多架构，含 XCB / Vulkan、GTK3 / WebKit2GTK
+          4.1 开发包、无头运行库与 viva CLI）
         event: web_trigger_build_viva # 触发的 CI 事件名
         permissions:
           roles:
@@ -195,7 +199,8 @@ branch:
             type: input
             default: ''
       - name: 打包 Golang + asuka 镜像（多架构 amd64 + arm64）
-        description: 基于已推送的 golang 基础镜像，构建并推送 golang/asuka（Go 版本：${version}，amd64 + arm64 多架构，含 GTK4 / libadwaita 开发包、无头运行库与 asuka CLI）
+        description: 基于已推送的 golang 基础镜像，构建并推送 golang/asuka（Go 版本：${version}，amd64 + arm64 多架构，含 GTK4 / libadwaita 开发包、无头运行库与
+          asuka CLI）
         event: web_trigger_build_asuka # 触发的 CI 事件名
         permissions:
           roles:
