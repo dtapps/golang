@@ -195,6 +195,7 @@ GOCOVER_COBERTURA_VERSION=github.com/boumenot/gocover-cobertura
 GCOV2LCOV_VERSION=github.com/jandelgado/gcov2lcov
 TASK_VERSION=github.com/go-task/task/v3
 GH_VERSION=github.com/cli/cli/v2
+HUGO_VERSION=github.com/gohugoio/hugo
 "
 
 # 版本变量 → 二进制名：元数据里的版本以镜像里实际装上的为准（读二进制而不是靠解析）
@@ -217,6 +218,7 @@ GOCOVER_COBERTURA_VERSION=gocover-cobertura
 GCOV2LCOV_VERSION=gcov2lcov
 TASK_VERSION=task
 GH_VERSION=gh
+HUGO_VERSION=hugo
 CNB_CLI_VERSION=cnb
 UPX_VERSION=upx
 NODE_VERSION=node
@@ -572,7 +574,7 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     for b in go node npm pnpm git curl make jq zip unzip pkg-config upx nfpm \
       goreleaser sqlc ent entc golangci-lint govulncheck shfmt dockerfmt yamlfmt gojq \
       sql-formatter gotestsum markdownfmt jsonfmt gocover-cobertura gcov2lcov task gh cnb wixl \
-      edgeone wrangler esa-cli; do
+      edgeone wrangler esa-cli hugo; do
       command -v "$b" >/dev/null 2>&1 || fail="$fail bin:$b"
     done
     # 时区生效：TZ=Asia/Shanghai 下偏移必须是 +0800（tzdata 已装且 zoneinfo 可用）
@@ -584,7 +586,7 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     # 挡不住装坏的二进制。--version / version / -v 逐个兜底，
     # 输出丢弃，仅以退出码计 fail。
     for b in node npm pnpm upx nfpm goreleaser sqlc golangci-lint gojq shfmt gotestsum task gh cnb wixl \
-      edgeone wrangler esa-cli; do
+      edgeone wrangler esa-cli hugo; do
       command -v "$b" >/dev/null 2>&1 || continue
       "$b" --version >/dev/null 2>&1 \
         || "$b" version >/dev/null 2>&1 \
@@ -613,6 +615,9 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     done
     printf "TOOLVER upx=%s\n" "$(upx --version 2>/dev/null \
       | sed -n "s/^upx \([0-9][0-9.]*\).*/\1/p" | head -n 1 || true)"
+    # hugo version 输出形如 "hugo v0.171.0+extended linux/amd64 ..."，取带 v 的版本号
+    printf "TOOLVER hugo=%s\n" "$(hugo version 2>/dev/null \
+      | sed -n "s/^hugo \(v[0-9][0-9.]*\).*/\1/p" | head -n 1 || true)"
     # cnb 不是 Go 编译的二进制，go version -m 读不到，直接取 --version 输出
     printf "TOOLVER cnb=%s\n" "$(cnb --version 2>/dev/null | head -n 1 || true)"
     # wixl 是 apt 装的、没有 ARG 版本变量，版本只能从包信息里取，随冒烟一起带出来

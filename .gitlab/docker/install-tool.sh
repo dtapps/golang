@@ -97,6 +97,10 @@ case "${tool}" in
     repo=cli/cli
     file="gh_${v}_linux_${arch}.tar.gz"
     ;;
+  hugo)
+    repo=gohugoio/hugo
+    file="hugo_extended_${v}_linux-${arch}.tar.gz"
+    ;;
   *)
     echo "没有官方二进制，回退 go install：${tool}" >&2
     exit 1

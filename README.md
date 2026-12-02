@@ -34,7 +34,7 @@
 - Go 工具链（基座 `golang:1-trixie`，自动跟随最新稳定 Go）
 - UPX、nfpm、wixl（`wixl` + `wixl-data`，在 Linux 上编译 Windows MSI）
 - Node.js + npm + pnpm
-- 网站部署 CLI（npm 全局）：腾讯 EdgeOne Pages（`edgeone`）、Cloudflare Workers（`wrangler`）、阿里云 ESA（`esa-cli`，同时提供 `esa`）
+- 网站部署 CLI（npm 全局）：腾讯 EdgeOne Pages（`edgeone`）、Cloudflare Workers（`wrangler`）、阿里云 ESA（`esa-cli`，同时提供 `esa`）；另有 Hugo（`hugo`，static site generator，官方 extended 二进制）
 - sqlc、ent/entc、golangci-lint、govulncheck、shfmt、dockerfmt、yamlfmt、gojq、sql-formatter、gotestsum、markdownfmt、jsonfmt、gocover-cobertura、gcov2lcov、task（都用 `go install -v`，CI 日志能看编译进度；有官方二进制的优先下载）
 - GitHub CLI（`gh`）与 CNB CLI（`cnb`）：官方二进制安装，`latest` 由 CI 构建前解析成具体版本
 - 基础命令：git、curl、make、jq、zip/unzip、pkg-config

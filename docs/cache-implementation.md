@@ -369,6 +369,7 @@ docker buildx build --progress=plain ... 2>&1 | grep -E 'CACHED|RUN '
     EDGEONE_VERSION=1.7.7
     WRANGLER_VERSION=4.168.0
     ESA_CLI_VERSION=1.0.14
+    HUGO_VERSION=v0.171.0
 ```
 
 如果这里回退成了 `latest`，说明解析失败，缓存不会生效（但构建仍然正确）。

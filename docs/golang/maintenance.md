@@ -43,6 +43,7 @@
 | edgeone           | `EDGEONE_VERSION`           |
 | wrangler          | `WRANGLER_VERSION`          |
 | esa-cli           | `ESA_CLI_VERSION`           |
+| hugo              | `HUGO_VERSION`              |
 | sqlc              | `SQLC_VERSION`              |
 | ent / entc        | `ENT_VERSION`               |
 | golangci-lint     | `GOLANGCI_LINT_VERSION`     |
