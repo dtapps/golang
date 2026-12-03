@@ -6,7 +6,7 @@
 
 > **asuka 是实验性的 Go 跨平台应用框架**：一次写 Go，分别用 UIKit / Android Views / AppKit / Win32 / GTK 4 + libadwaita / WebAssembly 渲染各平台原生控件。Linux 桌面目标用 GTK 4 + libadwaita，所以镜像的重点是 **GTK 4 / libadwaita 的开发与运行库齐全**：Dockerfile 第 1 层用 `pkg-config --exists` 逐个断言，缺一个就构建失败；`-dev` 包同时保留，使用者项目自己写 cgo 绑定时也能用。
 
-> **本目录的分工**：asuka 镜像 = 基座镜像 + GTK4/libadwaita 开发包 + 无头运行库 + `asuka` CLI，所以这里只收 asuka 专属的内容（版本策略、构建用法、元数据）。构建、CI、标签、镜像源、维护、排错等共用机制都在 [`docs/golang/`](../golang/index.md)，不在这里重复。文档与实现冲突时，以三份 `Dockerfile.asuka` 与三份 `build-asuka.sh` 为准。
+> **本目录的分工**：asuka 镜像 = 基座镜像 + GTK4/libadwaita 开发包 + 无头运行库 + `asuka` CLI，所以这里只收 asuka 专属的内容（版本策略、构建用法、元数据）。构建、CI、标签、镜像源、维护、排错等共用机制都在 [`docs/golang/`](../golang/index.md)，不在这里重复。文档与实现冲突时，以两份 `Dockerfile.asuka` 与两份 `build-asuka.sh` 为准。
 
 ## 镜像里有什么
 
@@ -55,11 +55,10 @@
 
 ## 地址与标签
 
-| 平台   | 地址                                      |
-|--------|-------------------------------------------|
-| CNB    | `docker.cnb.cool/dtapp/golang/asuka`      |
-| GitHub | `ghcr.io/dtapps/golang/asuka`             |
-| GitLab | `registry.gitlab.com/dtapps/golang/asuka` |
+| 平台   | 地址                                 |
+|--------|--------------------------------------|
+| CNB    | `docker.cnb.cool/dtapp/golang/asuka` |
+| GitHub | `ghcr.io/dtapps/golang/asuka`        |
 
 标签与基座同一套契约：`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`。`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升，所以 asuka 的移动标签永远不会跑到基座前面。完整契约见 [../golang/images-and-tags.md](../golang/images-and-tags.md)。
 
@@ -85,11 +84,10 @@ docker run --rm -v "$PWD":/src -w /src ghcr.io/dtapps/golang/asuka:latest xvfb-r
 
 - CNB：`.cnb/workflows/build-asuka.yml`，每天 **11:05** 由该文件内的 `crontab: 5 11 * * *` 定时触发，排在 viva（10:05）之后 1 小时；也可用「打包 Golang + asuka 镜像（多架构）」按钮手动触发，可填 `version` / `asuka_version`。
 - GitHub：`.github/workflows/build-asuka.yml`，每天 **03:05 UTC（北京 11:05）** 定时触发，对应 cron `5 3 * * *`，排在 build-viva（02:05 UTC）之后 1 小时；手动触发同样可填 `version` / `asuka_version`。
-- GitLab：`.gitlab/workflows/build-asuka.yml` 由根 `.gitlab-ci.yml` include；建议 schedule 变量 `TARGET=asuka`，cron 选 `Asia/Shanghai` 时填 `5 11 * * *`，选 UTC 时填 `5 3 * * *`（GitLab 的 cron 建在 UI / API，不写在 YAML 里）。
 
 ## 元数据与徽章
 
-CI 把本次产物信息写到 `.cnb/annotation-asuka.json` / `.github/annotation-asuka.json` / `.gitlab/annotation-asuka.json`：
+CI 把本次产物信息写到 `.cnb/annotation-asuka.json` / `.github/annotation-asuka.json`：
 
 | key                  | 含义                              |
 |----------------------|-----------------------------------|

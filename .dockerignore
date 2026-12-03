@@ -16,4 +16,3 @@ Makefile
 .scanignore
 .cnb/annotation*.json
 .github/annotation*.json
-.gitlab/annotation*.json

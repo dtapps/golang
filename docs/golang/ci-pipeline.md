@@ -2,17 +2,17 @@
 
 每个镜像在每个平台上都有自己的 workflow / 流水线，互不合并：
 
-| 镜像            | CNB                               | GitHub Actions     | GitLab CI                            |
-|-----------------|-----------------------------------|--------------------|--------------------------------------|
-| `golang`        | `.cnb/workflows/build-golang.yml` | `build-golang.yml` | `.gitlab/workflows/build-golang.yml` |
-| `golang/fnpack` | `.cnb/workflows/build-fnpack.yml` | `build-fnpack.yml` | `.gitlab/workflows/build-fnpack.yml` |
-| `golang/wails3` | `.cnb/workflows/build-wails3.yml` | `build-wails3.yml` | `.gitlab/workflows/build-wails3.yml` |
-| `golang/wails2` | `.cnb/workflows/build-wails2.yml` | `build-wails2.yml` | `.gitlab/workflows/build-wails2.yml` |
-| `golang/fyne`   | `.cnb/workflows/build-fyne.yml`   | `build-fyne.yml`   | `.gitlab/workflows/build-fyne.yml`   |
-| `golang/mygo`   | `.cnb/workflows/build-mygo.yml`   | `build-mygo.yml`   | `.gitlab/workflows/build-mygo.yml`   |
-| `golang/gio`    | `.cnb/workflows/build-gio.yml`    | `build-gio.yml`    | `.gitlab/workflows/build-gio.yml`    |
-| `golang/nsgo`   | `.cnb/workflows/build-nsgo.yml`   | `build-nsgo.yml`   | `.gitlab/workflows/build-nsgo.yml`   |
-| `golang/viva`   | `.cnb/workflows/build-viva.yml`   | `build-viva.yml`   | `.gitlab/workflows/build-viva.yml`   |
+| 镜像            | CNB                               | GitHub Actions     |
+|-----------------|-----------------------------------|--------------------|
+| `golang`        | `.cnb/workflows/build-golang.yml` | `build-golang.yml` |
+| `golang/fnpack` | `.cnb/workflows/build-fnpack.yml` | `build-fnpack.yml` |
+| `golang/wails3` | `.cnb/workflows/build-wails3.yml` | `build-wails3.yml` |
+| `golang/wails2` | `.cnb/workflows/build-wails2.yml` | `build-wails2.yml` |
+| `golang/fyne`   | `.cnb/workflows/build-fyne.yml`   | `build-fyne.yml`   |
+| `golang/mygo`   | `.cnb/workflows/build-mygo.yml`   | `build-mygo.yml`   |
+| `golang/gio`    | `.cnb/workflows/build-gio.yml`    | `build-gio.yml`    |
+| `golang/nsgo`   | `.cnb/workflows/build-nsgo.yml`   | `build-nsgo.yml`   |
+| `golang/viva`   | `.cnb/workflows/build-viva.yml`   | `build-viva.yml`   |
 
 fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 镜像都 `FROM` 同版本的 golang 基础镜像，所以顺序是「先基础镜像、后九个变体」，九个变体彼此独立；定时上除第一个变体 fnpack 与基座间隔 3 小时、fyne 与 wails3 间隔 2 小时外，其余变体按仓库顺序各间隔 1 小时，最后一个 viva 距基座已过十小时。
 
@@ -79,28 +79,6 @@ GitHub 也按同样的节奏跑：16:05 UTC 的 golang、19:05 UTC 的 fnpack（
 
 同一 workflow、同一分支的多次触发会串行排队：不取消正在运行的旧 run，最多 100 个 `pending` 按 FIFO 等待；十个 workflow 之间不互斥，它们的先后仍只靠上面的定时错开保证。配置与约束见 [GitHub Actions 与 GHCR — 并发与排队](../github.md#并发与排队)。
 
-### GitLab CI
-
-GitLab 的 cron 不在 YAML 里，要在 **CI/CD → Schedules**（或 API）建定时流水线，用变量 `TARGET` 选镜像：
-
-| 镜像   | 建议 cron（UTC）         | 变量            | 行为                                                                     |
-|--------|--------------------------|-----------------|--------------------------------------------------------------------------|
-| golang | `5 16 * * *`             | `TARGET=golang` | 构建并推送 golang 基础镜像                                               |
-| fnpack | `5 19 * * *`             | `TARGET=fnpack` | 构建并推送 fnpack（要求基础镜像已存在）                                  |
-| wails3 | `5 20 * * *`             | `TARGET=wails3` | 构建并推送 wails3（要求基础镜像已存在）                                  |
-| wails2 | `5 21 * * *`（暂时停用） | `TARGET=wails2` | 定时任务暂时停用，旧版按需手动构建，见 [维护 — 日常构建](maintenance.md) |
-| fyne   | `5 22 * * *`             | `TARGET=fyne`   | 构建并推送 fyne（要求基础镜像已存在）                                    |
-| mygo   | `5 23 * * *`             | `TARGET=mygo`   | 构建并推送 mygo（要求基础镜像已存在）                                    |
-| gio    | `5 0 * * *`              | `TARGET=gio`    | 构建并推送 gio（要求基础镜像已存在）                                     |
-| nsgo   | `5 1 * * *`              | `TARGET=nsgo`   | 构建并推送 nsgo（要求基础镜像已存在）                                    |
-| viva   | `5 2 * * *`              | `TARGET=viva`   | 构建并推送 viva（要求基础镜像已存在）                                    |
-
-> wails2 的定时任务暂时停用：已有新版 wails3，旧版没必要每天跟踪上游；需把 UI / API 里 `TARGET=wails2` 那条 schedule 设为 inactive（或删除），镜像定义与手动触发入口仍然可用，见 [维护 — 日常构建](maintenance.md)。
-
-也可以只建一条每天一次的 schedule 且不填 `TARGET`，十个镜像会在同一条流水线里按 `golang → variants` 的 stage 顺序全部构建（含 wails2，除非收紧 `build-wails2.yml` 的 rules；基座 stage 先完成，变体脚本的 5 分钟等待只是兜底）。手动 **Run pipeline** 同理：`TARGET` 留空跑全部， 填一个值只跑那个镜像。输入映射见下表。
-
-同一镜像的多次触发用 `resource_group: build-<镜像>` 串行等待，不取消正在运行的旧流水线； 十个 `resource_group` 互不相同，所以十个镜像之间不互斥。配置与约束见 [GitLab CI 与 GitLab Container Registry](../gitlab.md#并发)。
-
 ## 按钮、权限与输入（CNB）
 
 `.cnb/web_trigger.yml` 定义手动入口：
@@ -119,23 +97,6 @@ GitLab 的 cron 不在 YAML 里，要在 **CI/CD → Schedules**（或 API）建
 | 生成 Code Wiki                      | `web_trigger_codewiki`     | owner / master / developer | 无                                                                                  |
 
 `event` 必须与 workflow 文件里的事件键逐字一致，否则按钮点下去不会产生流水线。`fnpack_version` 留空表示使用 Dockerfile 的 `FNPACK_VERSION`（当前 `1.2.3`，上游没有 latest 查询接口，暂作为最新版本）；`wails3_version` 留空表示先解析上游最新稳定 tag（`go list -m github.com/wailsapp/wails/v3@latest`，如 `v3.1.0`）；`wails2_version` 留空表示解析 `github.com/wailsapp/wails/v2@latest`（如 `v2.17.1`）；`fyne_version` 留空表示解析 `fyne.io/tools@latest`（如 `v1.7.4`；注意上游把 `v1.26.0` / `v1.26.1` 标了 retract，不要当成新版本）；`mygo_version` 留空表示解析 `github.com/egoist/mygo@latest`（如 `v0.8.1`），`bun_version` 留空表示解析 npm 上的 `bun` 最新稳定版（如 `1.4.4`）；`gio_version` 留空表示解析 `gioui.org/cmd@latest`（gogio CLI，如 `v0.10.3`）；`nsgo_version` 留空表示解析 `github.com/nsgo-dev/nsgo@latest`（上游无 tag，得到伪版本，如 `v0.0.0-20251115000000-abcdef123456`）；`viva_version` 留空表示解析 `github.com/vivaui/viva@latest`（如 `v0.6.4`）。解析失败都回退对应 Dockerfile 的 `WAILS*_VERSION` / `FYNE_VERSION` / `MYGO_VERSION` / `BUN_VERSION` / `GIO_VERSION` / `NSGO_VERSION` / `VIVA_VERSION`（默认值都是 `latest`）。
-
-GitLab 的 **Run pipeline** 表单只暴露根 `.gitlab-ci.yml` 里带 `description` 的变量：
-
-| 变量             | 等价 GitHub 输入 | 说明                                                                                                            |
-|------------------|------------------|-----------------------------------------------------------------------------------------------------------------|
-| `TARGET`         | —                | 留空 = 十个都构建；也可填 `golang` / `fnpack` / `wails3` / `wails2` / `fyne` / `mygo` / `gio` / `nsgo` / `viva` |
-| `VERSION`        | `version`        | Go 版本；留空 = Dockerfile 的 `GO_VERSION`                                                                      |
-| `FNPACK_VERSION` | `fnpack_version` | fnpack 版本；留空 = Dockerfile 的 `FNPACK_VERSION`                                                              |
-| `WAILS3_VERSION` | `wails3_version` | wails3 版本；留空 = 解析上游最新稳定 tag                                                                        |
-| `WAILS2_VERSION` | `wails2_version` | wails2 版本；留空 = 解析上游最新稳定 tag                                                                        |
-| `FYNE_VERSION`   | `fyne_version`   | fyne CLI 版本；留空 = 解析上游最新稳定 tag                                                                      |
-| `MYGO_VERSION`   | `mygo_version`   | mygo CLI 版本；留空 = 解析上游最新稳定 tag                                                                      |
-| `BUN_VERSION`    | `bun_version`    | bun 版本（mygo 前端模板用）；留空 = 解析 npm 上最新稳定版                                                       |
-| `GIO_VERSION`    | `gio_version`    | gogio CLI 版本（模块 `gioui.org/cmd`）；留空 = 解析上游最新稳定 tag                                             |
-| `NSGO_VERSION`   | `nsgo_version`   | nsgo 版本（模块 `github.com/nsgo-dev/nsgo`）；留空 = 解析上游最新版本（无 tag，为伪版本）                       |
-| `VIVA_VERSION`   | `viva_version`   | viva 版本（模块 `github.com/vivaui/viva`）；留空 = 解析上游最新稳定 tag                                         |
-| `CACHE`          | —                | `on` / `off`；`off` = 关闭 buildx 层缓存并强制全量重建                                                          |
 
 ## imports 的坑
 
@@ -166,8 +127,6 @@ CNB 的 `build-wails3` 作业同样三步，只是脚本换成 `build-wails3.sh`
 CNB 的 `build-wails2` 与 `build-fyne` 作业结构同上，脚本与元数据分别换成 `build-wails2.sh` / `annotation-wails2.json` 与 `build-fyne.sh` / `annotation-fyne.json`；fyne 侧解析的是 `fyne.io/tools@latest`。CNB 的 `build-mygo` 作业结构相同，脚本与元数据换成 `build-mygo.sh` / `annotation-mygo.json`，脚本会解析 `github.com/egoist/mygo@latest` 与 npm 上的 `bun` 最新稳定版两个版本。CNB 的 `build-gio` 作业结构相同，脚本与元数据换成 `build-gio.sh` / `annotation-gio.json`，脚本会解析 `gioui.org/cmd@latest`（gogio CLI）。CNB 的 `build-nsgo` 作业结构相同，脚本与元数据换成 `build-nsgo.sh` / `annotation-nsgo.json`，脚本会解析 `github.com/nsgo-dev/nsgo@latest`（上游无 tag，得到伪版本）。CNB 的 `build-viva` 作业结构相同，脚本与元数据换成 `build-viva.sh` / `annotation-viva.json`，脚本会解析 `github.com/vivaui/viva@latest`；它排在 nsgo 之后 1 小时，按常规等基座 5 分钟。
 
 GitHub 的十个 `build` 作业结构类似：释放磁盘 → QEMU → buildx → `source .github/scripts/build-*.sh` → Step Summary + artifact（`golang-annotation` / `fnpack-annotation` / `wails3-annotation` / `wails2-annotation` / `fyne-annotation` / `mygo-annotation` / `gio-annotation` / `nsgo-annotation` / `viva-annotation`）。
-
-GitLab 的十个作业结构类似：`docker:dind` 就绪 → QEMU binfmt → `docker-container` buildx builder → `. ./.gitlab/scripts/build-*.sh` → job artifacts（`.gitlab/annotation*.json`）。
 
 ## 标签提升顺序
 
@@ -213,4 +172,4 @@ wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 流水线与 fnpack �
 | CNB    | `https://files.m.daocloud.io`    | `https://static2.fnnas.com`（直连） | 走基座的 GOPROXY（腾讯云）           |
 | GitHub | 直连 `github.com` / `nodejs.org` | `https://static2.fnnas.com`（直连） | 走基座的 GOPROXY（proxy.golang.org） |
 
-wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 用 `go install` 装，和基座里的 Go 工具同一条路：CNB 侧基座 `Dockerfile.golang` 已把 `GOPROXY` 设成腾讯云，子镜像继承；GitHub / GitLab 侧用 Go 默认代理。版本解析也读同一个 `GOPROXY`，保证「解析到的版本」和「装成的版本」一致。fyne 的 apt 包（OpenGL/X11/Wayland）、mygo 的 apt 包（GTK3/WebKitGTK 4.1 与无头运行库）、gio 的 apt 包（EGL/GLES、X11、Wayland、Vulkan 与无头运行库）、nsgo 的 apt 包（GTK4/WebKitGTK 6.0/GStreamer 与无头运行库）与 viva 的 apt 包（XCB/Vulkan、GTK3/WebKit2GTK 4.1 与无头运行库）同样继承基座的 APT 源，三个平台都不额外加开关；mygo 的 `bun` 走 `npm install -g`，用的也是基座的 npm 源（CNB 侧腾讯云、GitHub / GitLab 侧官方默认），版本解析（`npm view bun version`）与安装同一个源。
+wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 用 `go install` 装，和基座里的 Go 工具同一条路：CNB 侧基座 `Dockerfile.golang` 已把 `GOPROXY` 设成腾讯云，子镜像继承；GitHub 侧用 Go 默认代理。版本解析也读同一个 `GOPROXY`，保证「解析到的版本」和「装成的版本」一致。fyne 的 apt 包（OpenGL/X11/Wayland）、mygo 的 apt 包（GTK3/WebKitGTK 4.1 与无头运行库）、gio 的 apt 包（EGL/GLES、X11、Wayland、Vulkan 与无头运行库）、nsgo 的 apt 包（GTK4/WebKitGTK 6.0/GStreamer 与无头运行库）与 viva 的 apt 包（XCB/Vulkan、GTK3/WebKit2GTK 4.1 与无头运行库）同样继承基座的 APT 源，两个平台都不额外加开关；mygo 的 `bun` 走 `npm install -g`，用的也是基座的 npm 源（CNB 侧腾讯云、GitHub 侧官方默认），版本解析（`npm view bun version`）与安装同一个源。

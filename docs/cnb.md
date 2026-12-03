@@ -1,6 +1,6 @@
 # CNB 流水线（平台层）
 
-> 和 [GitHub Actions 与 GHCR](github.md)、[GitLab CI](gitlab.md) 对称的一篇：讲 CNB 侧怎么触发、镜像地址从哪来、元数据怎么落地、与另外两侧差在哪。
+> 和 [GitHub Actions 与 GHCR](github.md) 对称的一篇：讲 CNB 侧怎么触发、镜像地址从哪来、元数据怎么落地、与另一侧差在哪。
 
 ## 目录与职责
 
@@ -23,7 +23,7 @@
 | `.cnb/annotation-asuka.json`  | asuka 构建元数据（`.gitignore` 已排除）                                                                                                                                                 |
 | `.cnb/security/`              | 代码扫描配置                                                                                                                                                                            |
 
-GitHub 与 GitLab 侧各有一份对应的实现（`.github/`、`.gitlab/`），三边不互相引用，见文末「跨平台同步」。
+GitHub 侧有一份对应的实现（`.github/`），两边不互相引用，见文末「跨平台同步」。
 
 ## 镜像地址不是写死的
 
@@ -171,7 +171,7 @@ https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/{key}
 - 上一次版本写在评论开头的隐藏标记里（`<!-- build-announce-state:... -->`），脚本读最近一条带标记的评论做 diff。评论发出后删不掉，所以同一次构建重跑也不会重复评论。
 - 周一额外发一条「周总结」（总结上一周），每月 1 号额外发一条「月总结」（总结上一个月），日期按 Asia/Shanghai 判断，都发在同一条变体 Issue 里。基线是上一次同名总结评论顶部的快照标记（`<!-- build-summary-state:weekly|monthly:<日期>:<版本快照> -->`）；首次没有基线时只记录当前版本、建立基线。周一与 1 号重合时合并成一条评论，当天重跑不会重复发。
 - stage 用 `cnbcool/cnb-cli`（`cnb issues ...`）并 `allowFailure: true`：公告失败不影响镜像发布。
-- 该功能只在 CNB 侧实现；GitHub / GitLab 侧不维护对应的 Issue。
+- 该功能只在 CNB 侧实现；GitHub 侧不维护对应的 Issue。
 
 > 依赖构建阶段写出的 `.cnb/annotation[-<变体>].json`，stage 之间共享工作区。
 
@@ -187,7 +187,7 @@ docker buildx build \
   ...
 ```
 
-CNB 侧 APT / npm 使用腾讯云镜像，Go module 走「腾讯 → goproxy.cn → goproxy.io → direct」多源回退（5xx / 超时自动换源）；GitHub / GitLab 侧 APT 与 Go module 用默认源。详见 [golang/mirrors.md](golang/mirrors.md)。
+CNB 侧 APT / npm 使用腾讯云镜像，Go module 走「腾讯 → goproxy.cn → goproxy.io → direct」多源回退（5xx / 超时自动换源）；GitHub 侧 APT 与 Go module 用默认源。详见 [golang/mirrors.md](golang/mirrors.md)。
 
 ## 缓存
 
@@ -226,11 +226,11 @@ CNB 文档里的**节点文件缓存**（`docker.volumes` + `copy-on-write`）�
 - 三种 IM 的推送插件分别是 `tencentcom/wecom-message`（企业微信，单条上限 2048 字节）、`tencentcom/feishu-message`（飞书）、`tencentcom/dingtalk-bot-msg`（钉钉，`c_type: markdown`）。
 - 企业微信 / 飞书 / 钉钉的 webhook 与 `DINGTALK_BOT_SECRET` 等密钥不放在本仓库，通过 `imports: https://cnb.cool/dtapp/envs/-/blob/main/webhook.yml` 从私有仓库导入。
 - 脚本支持 `--self-test` 自检，改渲染逻辑时先本地跑一遍。
-- 该脚本只在 CNB 侧使用；GitHub / GitLab 侧没有对应的 IM 通知。
+- 该脚本只在 CNB 侧使用；GitHub 侧没有对应的 IM 通知。
 
 ## 跨平台同步
 
-`build-golang.sh`、`build-fnpack.sh`、`build-wails3.sh`、`build-wails2.sh`、`build-fyne.sh`、`build-mygo.sh`、`build-gio.sh`、`build-nsgo.sh`、`build-viva.sh`、`build-asuka.sh` 与 Dockerfile 在 CNB、GitHub、GitLab 各有一份。改以下内容时三边都要改：
+`build-golang.sh`、`build-fnpack.sh`、`build-wails3.sh`、`build-wails2.sh`、`build-fyne.sh`、`build-mygo.sh`、`build-gio.sh`、`build-nsgo.sh`、`build-viva.sh`、`build-asuka.sh` 与 Dockerfile 在 CNB、GitHub 各有一份。改以下内容时两边都要改：
 
 - 镜像里装什么、版本 ARG、清理逻辑
 - 标签规则、提升顺序、冒烟断言
@@ -240,4 +240,3 @@ CNB 文档里的**节点文件缓存**（`docker.volumes` + `copy-on-write`）�
 
 - CNB：`CNB_*` 变量、`imports`、`##[set-output]`、annotation 插件
 - GitHub：Actions 上下文、Step Summary、artifact、QEMU / buildx 初始化
-- GitLab：`CI_*` 变量、job artifacts、QEMU / buildx 初始化、`resource_group`

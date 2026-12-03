@@ -8,14 +8,14 @@
   extends: ["config:recommended"],
   // 本仓库只有构建镜像用的 Dockerfile 与 CI workflow，没有 go.mod / package.json / lock 文件；
   // 与 dependabot.yml 的扫描范围对齐，只启用这两类 manager。
-  // Dockerfile 分布在 .github/docker、.cnb/docker、.gitlab/docker 三处（各 10 份），
+  // Dockerfile 分布在 .github/docker、.cnb/docker 两处（各 10 份），
   // Renovate 的 dockerfile manager 默认能覆盖所有 Dockerfile，无需单独指定路径。
   enabledManagers: ["github-actions", "dockerfile"],
   // 频率由 workflow 的 cron 控制（每天 00:00 UTC）；这里不额外限制时段。
   // 备用模式下实际创建 PR 需人工在 Dashboard 批准。
   timezone: "Asia/Shanghai",
   schedule: ["at any time"],
-  // 三平台共 30 份同构 Dockerfile，限速避免一次性刷屏。
+  // 两平台共 20 份同构 Dockerfile，限速避免一次性刷屏。
   prConcurrentLimit: 5,
   prHourlyLimit: 2,
   // 与仓库现有提交风格保持一致：build(deps): bump xxx
@@ -57,7 +57,7 @@
     // ---------- Docker ----------
     {
       matchManagers: ["dockerfile"],
-      // 覆盖三平台 Dockerfile 中的 FROM / ARG 镜像引用。
+      // 覆盖两平台 Dockerfile 中的 FROM / ARG 镜像引用。
       addLabels: ["docker"],
     },
     {
@@ -67,7 +67,7 @@
     },
     // golang:1-trixie 是刻意使用的浮动标签：大版本 1 自动跟随最新稳定 Go，
     // 构建脚本会把 GOLANG_IMAGE 指向刚构建好的同版本基座镜像。升级 Go 大版本
-    // 需人工同步修改三平台的 Dockerfile.golang（GO_VERSION）并验证全部变体，
+    // 需人工同步修改两平台的 Dockerfile.golang（GO_VERSION）并验证全部变体，
     // 因此不让 Renovate 自动跟进 golang 镜像标签。
     {
       matchManagers: ["dockerfile"],

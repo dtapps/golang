@@ -6,7 +6,7 @@
 
 > **viva 用 [purego](https://github.com/ebitengine/purego) 在运行期 `dlopen` 系统库，Linux 默认后端是 XCB + Vulkan，纯 Go 就能编译，不需要 cgo**。带 `vivagtk` build tag 时改走 GTK3 壳层，内嵌 WebView 用 WebKit2GTK 4.1。所以镜像的重点不是编译器，而是 **XCB / Vulkan 与可选 GTK3 壳层这套运行库齐全**：Dockerfile 第 1 层用 `pkg-config --exists`、`ldconfig -p` 与 Vulkan ICD 检查逐个断言，缺一个就构建失败。`-dev` 包同时保留，方便使用者项目自己写 cgo 绑定。
 
-> **本目录的分工**：viva 镜像 = 基座镜像 + XCB/Vulkan/Pango/Cairo 与 GTK3/WebKit2GTK 4.1 运行与开发包 + 无头运行库 + `viva` CLI，所以这里只收 viva 专属的内容（版本策略、构建用法、元数据）。构建、CI、标签、镜像源、维护、排错等共用机制都在 [`docs/golang/`](../golang/index.md)，不在这里重复。文档与实现冲突时，以三份 `Dockerfile.viva` 与三份 `build-viva.sh` 为准。
+> **本目录的分工**：viva 镜像 = 基座镜像 + XCB/Vulkan/Pango/Cairo 与 GTK3/WebKit2GTK 4.1 运行与开发包 + 无头运行库 + `viva` CLI，所以这里只收 viva 专属的内容（版本策略、构建用法、元数据）。构建、CI、标签、镜像源、维护、排错等共用机制都在 [`docs/golang/`](../golang/index.md)，不在这里重复。文档与实现冲突时，以两份 `Dockerfile.viva` 与两份 `build-viva.sh` 为准。
 
 ## 镜像里有什么
 
@@ -96,11 +96,10 @@ find /usr/share/vulkan/icd.d -name '*.json' -print -quit
 
 ## 地址与标签
 
-| 平台   | 地址                                     |
-|--------|------------------------------------------|
-| CNB    | `docker.cnb.cool/dtapp/golang/viva`      |
-| GitHub | `ghcr.io/dtapps/golang/viva`             |
-| GitLab | `registry.gitlab.com/dtapps/golang/viva` |
+| 平台   | 地址                                |
+|--------|-------------------------------------|
+| CNB    | `docker.cnb.cool/dtapp/golang/viva` |
+| GitHub | `ghcr.io/dtapps/golang/viva`        |
 
 标签与基座同一套契约：`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`。`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升，所以 viva 的移动标签永远不会跑到基座前面。完整契约见 [../golang/images-and-tags.md](../golang/images-and-tags.md)。
 
@@ -138,7 +137,6 @@ GUI 需要显示环境：容器里没有显示器时用镜像自带的 `Xvfb`（
 
 - CNB：`.cnb/workflows/build-viva.yml`，每天 10:05 由该文件内的 crontab 定时触发，排在 nsgo（09:05）之后 1 小时；距基座已过十小时，脚本按常规等基座 5 分钟。也可用「打包 Golang + viva 镜像（多架构）」按钮手动触发，可填 `version` / `viva_version`。
 - GitHub：`.github/workflows/build-viva.yml`，每天 02:05 UTC（北京 10:05）定时触发，排在 build-nsgo（01:05 UTC）之后 1 小时；手动触发同样可填 `version` / `viva_version`。
-- GitLab：`.gitlab/workflows/build-viva.yml`，在 UI / API 建 `TARGET=viva` 的 schedule 定时触发（建议 cron `5 2 * * *` UTC / `5 10 * * *` 北京，排在 nsgo 之后 1 小时）；手动 Run pipeline 时填 `TARGET=viva`，可再填 `VERSION` / `VIVA_VERSION`，见 [../gitlab.md](../gitlab.md)。
 
 脚本先等 `golang:<go 版本>` 就绪（最多 20 × 15 秒，即 5 分钟），再从它构建、派生单平台标签、跑冒烟、提升移动标签。冒烟断言：
 
@@ -153,7 +151,7 @@ GUI 需要显示环境：容器里没有显示器时用镜像自带的 `Xvfb`（
 
 ## 元数据与徽章
 
-CNB 侧写 `.cnb/annotation-viva.json`，GitHub 侧写 `.github/annotation-viva.json`，GitLab 侧写 `.gitlab/annotation-viva.json`（都不入库）。
+CNB 侧写 `.cnb/annotation-viva.json`，GitHub 侧写 `.github/annotation-viva.json`（都不入库）。
 
 | 键                  | 含义                                                                   |
 |---------------------|------------------------------------------------------------------------|
@@ -200,7 +198,7 @@ https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/{key}
 - `commit/latest` 是「最新提交」这一维度，与镜像标签 `latest` 同名但无关。
 - `type: ADD` 对同一 commit 是覆盖语义：同名 key 只保留最后一次构建。要长期锁定某次产物，记下当时的 `viva_digest` 并按 digest 拉取。
 - 徽章显示灰色 `unknown` 通常意味着：这次构建失败（`cnbcool/annotations` 那步没跑）、key 从未写入，或体积解析拿到了非镜像清单（日志里会有「体积解析失败」警告）。
-- GitHub 侧不写 commit 注解：同样的 JSON 写进 Step Summary，并上传 artifact `viva-annotation`（保留 30 天）。GitLab 侧同样不写 commit 注解，JSON 作为 job artifact 保留 30 天。跨平台核对以 artifact 为准。
+- GitHub 侧不写 commit 注解：同样的 JSON 写进 Step Summary，并上传 artifact `viva-annotation`（保留 30 天）。CNB 与 GitHub 两侧核对以 artifact 为准。
 
 ## 十个镜像的关系
 

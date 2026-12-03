@@ -1,10 +1,10 @@
 # ===================================================================
 # Golang 构建环境镜像（不含 fnpack）
 #
-# 三个平台各留一份：本文件（CNB 侧）、.github/docker/Dockerfile.golang（GitHub 侧）与
-# .gitlab/docker/Dockerfile.golang（GitLab 侧），各自维护、不互相引用。
-# 改镜像内容（装包、升级工具版本）时三处都要改；换 Go module 源只改本文件——
-# 另两侧刻意不设 GOPROXY，用 Go 默认代理。
+# 两个平台各留一份：本文件（CNB 侧）与 .github/docker/Dockerfile.golang（GitHub 侧），
+# 各自维护、不互相引用。
+# 改镜像内容（装包、升级工具版本）时两处都要改；换 Go module 源只改本文件——
+# 另一侧刻意不设 GOPROXY，用 Go 默认代理。
 #
 # 镜像内容：
 #   Go 工具链 + UPX + nfpm + GoReleaser + Node.js/pnpm

@@ -7,7 +7,7 @@
 #
 # 退出码：0 = 二进制已就位；非 0 = 该工具没有官方二进制 / 下载解压失败，调用方回退。
 #
-# GITHUB_MIRROR 为空 → 直连 github.com（GitHub / GitLab 侧）
+# GITHUB_MIRROR 为空 → 直连 github.com（GitHub 侧）
 # GITHUB_MIRROR=https://files.m.daocloud.io → 走 DaoCloud 镜像（CNB 侧）
 #
 # 资产命名每个仓库都不一样（大小写、下划线/连字符、v 前缀、x86_64 vs amd64），

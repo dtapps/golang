@@ -6,7 +6,7 @@
 
 > **变体叫 gio，CLI 叫 `gogio`，别去找 `gio` 二进制**：镜像里只有 `/go/bin/gogio`（模块 `gioui.org/cmd`），没有叫 `gio` 的命令。`gogio` 是**打包**工具，`-target` 支持 `android` / `ios` / `tvos` / `js` / `windows` / `macos`，**没有 linux 目标**，也**没有 `version` 子命令**（无参数运行只打印 usage 到 stderr 并非零退出）。Linux 桌面程序就是普通 `go build` + cgo，不需要 `gogio`。所以这个镜像的价值不在 `gogio` 这个二进制，而在 **cgo 依赖齐全**——Dockerfile 第 1 层把 EGL/GLES、X11、Wayland、Vulkan 开发包装齐，并用 `pkg-config --exists` 逐个断言 `.pc` 存在，缺一个就构建失败。
 
-> **本目录的分工**：gio 镜像 = 基座镜像 + EGL/GLES、X11、Wayland、Vulkan 开发包与无头运行库 + `gogio` CLI，所以这里只收 gio 专属的内容（版本策略、构建用法、元数据）。构建、CI、标签、镜像源、维护、排错等共用机制都在 [`docs/golang/`](../golang/index.md)，不在这里重复。文档与实现冲突时，以三份 `Dockerfile.gio` 与三份 `build-gio.sh` 为准。
+> **本目录的分工**：gio 镜像 = 基座镜像 + EGL/GLES、X11、Wayland、Vulkan 开发包与无头运行库 + `gogio` CLI，所以这里只收 gio 专属的内容（版本策略、构建用法、元数据）。构建、CI、标签、镜像源、维护、排错等共用机制都在 [`docs/golang/`](../golang/index.md)，不在这里重复。文档与实现冲突时，以两份 `Dockerfile.gio` 与两份 `build-gio.sh` 为准。
 
 ## 镜像里有什么
 
@@ -83,11 +83,10 @@ ldconfig -p | grep -q 'libX11\.so\.6'
 
 ## 地址与标签
 
-| 平台   | 地址                                    |
-|--------|-----------------------------------------|
-| CNB    | `docker.cnb.cool/dtapp/golang/gio`      |
-| GitHub | `ghcr.io/dtapps/golang/gio`             |
-| GitLab | `registry.gitlab.com/dtapps/golang/gio` |
+| 平台   | 地址                               |
+|--------|------------------------------------|
+| CNB    | `docker.cnb.cool/dtapp/golang/gio` |
+| GitHub | `ghcr.io/dtapps/golang/gio`        |
 
 标签与基座同一套契约：`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`。`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升，所以 gio 的移动标签永远不会跑到基座前面。完整契约见 [../golang/images-and-tags.md](../golang/images-and-tags.md)。
 
@@ -130,7 +129,6 @@ GUI 需要显示环境：容器里没有显示器时用镜像自带的 `Xvfb`（
 
 - CNB：`.cnb/workflows/build-gio.yml`，每天 08:05 由该文件内的 crontab 定时触发（基座 00:05、fnpack 03:05、wails3 04:05、fyne 06:05、mygo 07:05 之后，给基座留了八小时）；也可用「打包 Golang + gio 镜像（多架构）」按钮手动触发，可填 `version` / `gio_version`。
 - GitHub：`.github/workflows/build-gio.yml`，每天 00:05 UTC（北京 08:05）定时触发（基座 16:05 UTC、fnpack 19:05 UTC、wails3 20:05 UTC、fyne 22:05 UTC、mygo 23:05 UTC 之后）；手动触发同样可填 `version` / `gio_version`。
-- GitLab：`.gitlab/workflows/build-gio.yml`，在 UI / API 建 `TARGET=gio` 的 schedule 定时触发（基座先构建）；手动 Run pipeline 时填 `TARGET=gio`，可再填 `VERSION` / `GIO_VERSION`，见 [../gitlab.md](../gitlab.md)。
 
 脚本先等 `golang:<go 版本>` 就绪（最多 20 × 15 秒，等不到直接失败），再从它构建、派生单平台标签、跑冒烟、提升移动标签。冒烟断言：
 
@@ -144,7 +142,7 @@ GUI 需要显示环境：容器里没有显示器时用镜像自带的 `Xvfb`（
 
 ## 元数据与徽章
 
-CNB 侧写 `.cnb/annotation-gio.json`，GitHub 侧写 `.github/annotation-gio.json`，GitLab 侧写 `.gitlab/annotation-gio.json`（都不入库）。
+CNB 侧写 `.cnb/annotation-gio.json`，GitHub 侧写 `.github/annotation-gio.json`（都不入库）。
 
 | 键                 | 含义                                                                  |
 |--------------------|-----------------------------------------------------------------------|
@@ -191,7 +189,7 @@ https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/{key}
 - `commit/latest` 是「最新提交」这一维度，与镜像标签 `latest` 同名但无关。
 - `type: ADD` 对同一 commit 是覆盖语义：同名 key 只保留最后一次构建。要长期锁定某次产物，记下当时的 `gio_digest` 并按 digest 拉取。
 - 徽章显示灰色 `unknown` 通常意味着：这次构建失败（`cnbcool/annotations` 那步没跑）、key 从未写入，或体积解析拿到了非镜像清单（日志里会有「体积解析失败」警告）。
-- GitHub 侧不写 commit 注解：同样的 JSON 写进 Step Summary，并上传 artifact `gio-annotation`（保留 30 天）。GitLab 侧同样不写 commit 注解，JSON 作为 job artifact 保留 30 天。跨平台核对以 artifact 为准。
+- GitHub 侧不写 commit 注解：同样的 JSON 写进 Step Summary，并上传 artifact `gio-annotation`（保留 30 天）。CNB 与 GitHub 两侧核对以 artifact 为准。
 
 ## 十个镜像的关系
 

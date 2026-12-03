@@ -20,7 +20,7 @@
 | `package=true` 时把打包命令串进 build，产物按 `bin-dir` 上传  | 不做 macOS 公证 / Windows signtool（需要证书 secrets，调用方后续步骤）                              |
 | 镜像引用支持 tag 与 digest                                    | 不做 docker-in-docker 交叉编译（`wails3 task setup:docker` / fyne-cross 是调用方扩展点）            |
 
-只做这一个通用 action，不做十个、不造合并镜像；只服务 GitHub 侧（默认 ghcr.io）， CNB / GitLab 各自维护自己的调用胶水（见 [github.md](github.md) 的「三份独立实现」）。
+只做这一个通用 action，不做十个、不造合并镜像；只服务 GitHub 侧（默认 ghcr.io），CNB 侧自己维护调用胶水（见 [github.md](github.md) 的「两份独立实现」）。
 
 ## 快速开始：第三方应用仓库怎么用
 

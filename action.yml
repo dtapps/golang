@@ -15,7 +15,7 @@
 #     · 镜像负责「环境」：系统库、CLI、Go 版本、软件源配置（见 .github/docker/）
 #     · action 只负责「编排」：选镜像、拼命令、挂载代码、传产物
 #       本文件不安装任何系统依赖、不动软件源配置——依赖清单只存在于 Dockerfile，
-#       否则会扩散成第四份清单，与仓库「三套平台脚本各维护」的问题叠加。
+#       否则会扩散成第四份清单，与仓库「两套平台脚本各维护」的问题叠加。
 #
 #   执行模型（hybrid，硬约束）：
 #     · Linux job        → docker run 复用变体镜像（容器只有 Linux 跑得起来）
@@ -24,8 +24,8 @@
 #     · 不默认假设 docker-in-docker；wails3 task setup:docker / fyne-cross 之类
 #       交叉编译是调用方的可选扩展点（见 Linux 分支注释）。
 #
-#   平台胶水只服务 GitHub 侧（默认 registry ghcr.io）。CNB / GitLab 各自维护
-#   自己的调用方式，不要用本 action 覆盖三个 registry 和三套源配置。
+#   平台胶水只服务 GitHub 侧（默认 registry ghcr.io）。CNB 侧自己维护
+#   自己的调用方式，不要用本 action 覆盖两个 registry 和两套源配置。
 #
 #   使用边界（调用方职责）：
 #     · 私有 GHCR 登录：调用方先 docker login（GITHUB_TOKEN），job 加

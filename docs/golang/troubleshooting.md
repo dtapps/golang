@@ -42,16 +42,14 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 原因：在 amd64 runner 上构建 arm64，没有 QEMU/binfmt。
 
 - GitHub：确认 workflow 里有 `docker/setup-qemu-action@v3`（`platforms: arm64`）。
-- GitLab：确认 `.gitlab-ci.yml` 的 `before_script` 里，`tonistiigi/binfmt --install amd64,arm64` 没有失败，且 runner 允许 privileged 容器。
 - CNB：确认 `services: docker` 已启用；CNB 的 docker 服务自带多架构支持。
 
 ### `no space left on device`
 
-基础镜像与多架构构建缓存较大。GitHub 侧已有「释放磁盘空间」步骤；GitLab 侧的 dind 与 buildx 缓存都在 runner 自己的磁盘上，更容易满。如果仍然不够：
+基础镜像与多架构构建缓存较大。GitHub 侧已有「释放磁盘空间」步骤。如果仍然不够：
 
 - 确认 GitHub 的「释放磁盘空间」步骤没有删错目录；
 - 不要在同一个 runner 上同时跑其他重构建；
-- GitLab 侧给 runner 留足磁盘，或把十个镜像拆到不同 runner / schedule；
 - 本地构建时先 `docker buildx prune -af`。
 
 ### 容器内时间不是北京时间
@@ -69,11 +67,9 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 
 原因：工作区是 runner 以 bind mount 挂进容器的，属主是 runner 用户；容器内进程是 root，git 2.35.2+ 默认拒绝这种仓库。
 
-- GitHub 侧、CNB 侧与 GitLab 侧镜像都带 git 包装，但**默认关**：要显式给 `GIT_SHIM_SAFE_DIRECTORY=true`，且容器里有 `CI=true` 与平台变量（GitHub 是 `GITHUB_ACTIONS=true`，Actions 的 job 容器会自动带上；CNB 是 `CNB=true`，由流水线容器带上；GitLab 是 `GITLAB_CI=true`，runner 自动带上）时，第一次调用 git 才会由镜像里的 `/usr/local/bin/git` 包装脚本把 `safe.directory '*'` 写进 `/etc/gitconfig`（非 root 回退 `--global`），随后透传给 `/usr/bin/git`。缺任何一项都只透传。
-- 本仓库 action 的 `docker run` 已自动带 `-e GIT_SHIM_SAFE_DIRECTORY=true`；GitLab 侧在 `.gitlab-ci.yml` 里给 `variables: GIT_SHIM_SAFE_DIRECTORY: "true"`；自己写 `docker run` 的 workflow 需要手动加这个 `-e`，否则不会放开。
-- 不能靠镜像 ENTRYPOINT：Actions 的 job 容器会被 runner 强制 `--entrypoint tail`，本仓库 action 的 `docker run` 也用 `--entrypoint` 覆盖 shell，CNB / GitLab 平台与调用方式是否覆盖也不可控，所以做成了 git 包装。
-- 本地 `docker run` 没有这些变量 → 不会写：需要时加对应的 `-e CI=true -e GITHUB_ACTIONS=true -e GIT_SHIM_SAFE_DIRECTORY=true`（GitHub 侧镜像）、`-e CI=true -e CNB=true -e GIT_SHIM_SAFE_DIRECTORY=true`（CNB 侧镜像）或 `-e CI=true -e GITLAB_CI=true -e GIT_SHIM_SAFE_DIRECTORY=true`（GitLab 侧镜像），或在容器内手动执行一次 `git config --system --add safe.directory '*'`。
-- GitLab 侧镜像没有这层包装：在容器内执行一次，或在 workflow 的 `docker run` 命令串前拼上同一条。
+- 本仓库 action 的 `docker run` 已自动带 `-e GIT_SHIM_SAFE_DIRECTORY=true`；自己写 `docker run` 的 workflow 需要手动加这个 `-e`，否则不会放开。
+- 不能靠镜像 ENTRYPOINT：Actions 的 job 容器会被 runner 强制 `--entrypoint tail`，本仓库 action 的 `docker run` 也用 `--entrypoint` 覆盖 shell，CNB 平台与调用方式是否覆盖也不可控，所以做成了 git 包装。
+- 本地 `docker run` 没有这些变量 → 不会写：需要时加对应的 `-e CI=true -e GITHUB_ACTIONS=true -e GIT_SHIM_SAFE_DIRECTORY=true`（GitHub 侧镜像）或 `-e CI=true -e CNB=true -e GIT_SHIM_SAFE_DIRECTORY=true`（CNB 侧镜像），或在容器内手动执行一次 `git config --system --add safe.directory '*'`。
 - 排查是否生效：容器里第一次调用 git 会向 stderr 打一行 `git-shim: 已登记 safe.directory '*'（system 或 global），当前仓库 HEAD=…`（每容器一次，标记文件在 `/tmp`）；两处都写不进去则每次调用都打失败行。日志打到 stderr 而不是 stdout，避免污染 `git rev-parse` 这类被脚本捕获的输出。
 - 这条配置写在容器内的 `/etc/gitconfig`（或 `$HOME/.gitconfig`）里，镜像层和宿主机都不受影响。
 
@@ -106,9 +102,9 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 
 处置：
 
-- CNB 侧三份脚本改用 Registry V2 API：`registry_auth()` 复用 `docker login` 凭证换 Bearer token，`put_manifest()` 把源清单 `GET` 下来、原文 `PUT` 到新 tag。层 blob 本就在同一仓库，全程不触发复制，digest 不变；PUT 后校验 `Docker-Content-Digest`，不一致即失败。
+- CNB 侧脚本改用 Registry V2 API：`registry_auth()` 复用 `docker login` 凭证换 Bearer token，`put_manifest()` 把源清单 `GET` 下来、原文 `PUT` 到新 tag。层 blob 本就在同一仓库，全程不触发复制，digest 不变；PUT 后校验 `Docker-Content-Digest`，不一致即失败。
 - 派生标签因此是单平台 manifest 原文（不再是包一层的 OCI index），`docker pull --platform` 行为不变。
-- GitHub / GitLab 侧的 GHCR / GitLab Registry 无此限制，保留 `create_tag_with_retry` 兜瞬时抖动；CNB 侧实现不同、标签结果一致，别把 CNB 侧改回 `imagetools create`。
+- GitHub 侧的 GHCR 无此限制，保留 `create_tag_with_retry` 兜瞬时抖动；CNB 侧实现不同、标签结果一致，别把 CNB 侧改回 `imagetools create`。
 - 提升标签前读基座 digest 也加了 3 次重试 + 告警，避免读失败被当成「基座未对齐」静默跳过。
 - 排障：`docker buildx imagetools inspect <镜像>:<版本>` 与 `...:<版本>-linux-amd64`；PUT 失败时日志会打印源引用与 `Content-Type`。
 
@@ -117,7 +113,7 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 1. 确认版本号 ARG 对应的文件确实存在。
 2. 用 [mirrors.md](mirrors.md) 的 `curl -sI` 验证原站与镜像站。
 3. CNB 上如果原站可访问、DaoCloud 404，可能是代理尚未同步；临时改成直连验证。
-4. 三侧 Dockerfile 的版本 ARG 必须同步。
+4. 两侧 Dockerfile 的版本 ARG 必须同步。
 
 ### fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 找不到基础镜像
 
@@ -126,7 +122,6 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 - 变体镜像必须 `FROM` 同版本的 golang 基础镜像，不会自己安装工具链。
 - CNB：确认 00:05 的 `build-golang` 定时任务成功；03:05 的 fnpack、04:05 的 wails3、06:05 的 fyne、07:05 的 mygo、08:05 的 gio、09:05 的 nsgo、10:05 的 viva、11:05 的 asuka 才有基础可用。
 - GitHub：确认 16:05 UTC 的 `build-golang` 定时任务成功；19:05 UTC 的 fnpack、20:05 UTC 的 wails3、22:05 UTC 的 fyne、23:05 UTC 的 mygo、00:05 UTC 的 gio、01:05 UTC 的 nsgo、02:05 UTC 的 viva 才有基础可用。手动触发前先跑一次 build-golang。
-- GitLab：确认 `TARGET=golang` 的 schedule 或手动流水线成功；其余八个 `TARGET` 的 schedule 才有基础可用。手动触发变体前先跑一次 `TARGET=golang`。
 - 刚推完基础镜像就手动跑变体时，脚本会最多等 5 分钟，仍然失败说明基础镜像确实没推上去。
 
 ### wails3 冒烟报 `pkg:gtk4` / `pkg:webkitgtk-6.0`
@@ -139,7 +134,7 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 
 症状：日志里出现「无法解析 wails3 最新版本…回退 latest」，元数据 `wails3_version` 是 `latest`。
 
-- 解析用 `go list -m github.com/wailsapp/wails/v3@latest`，走基座 Dockerfile 的 `GOPROXY`。CNB 侧按腾讯 → goproxy.cn → goproxy.io → direct 依次回退，主源 5xx / 超时会自动换源；GitHub / GitLab 侧走 `proxy.golang.org`，网络不通时同样会失败。只有全部源都失败才需等下一次定时任务，或手动触发并显式填 `wails3_version`。
+- 解析用 `go list -m github.com/wailsapp/wails/v3@latest`，走基座 Dockerfile 的 `GOPROXY`。CNB 侧按腾讯 → goproxy.cn → goproxy.io → direct 依次回退，主源 5xx / 超时会自动换源；GitHub 侧走 `proxy.golang.org`，网络不通时同样会失败。只有全部源都失败才需等下一次定时任务，或手动触发并显式填 `wails3_version`。
 - 回退不会阻断构建，但层缓存会失效（缓存键永远等于 `latest`），且冒烟只验证 `wails3` 可执行、不比对版本。
 
 ### wails3 冒烟报 `wails3-version(...)`
@@ -148,7 +143,7 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 
 - `go install` 装成了别的版本：检查 `--build-arg WAILS3_VERSION` 与日志里的「wails3_version …」是否一致；
 - 手动填了预发布 tag（如 `v3.0.0-beta.34`），但 GOPROXY 上没有对应版本、`go install` 落到了别的 tag：本地用相同 `GOPROXY` 复现 `go install ...@<tag>`；
-- 想放宽断言时改三份 `build-wails3.sh` 的冒烟段，别只改一侧。
+- 想放宽断言时改两份 `build-wails3.sh` 的冒烟段，别只改一侧。
 
 ### fyne 冒烟报 `pkg:gl` / `pkg:x11` / `pkg:wayland-client` 等
 
@@ -160,7 +155,7 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 
 症状：日志里出现「无法解析 fyne 最新版本…回退 latest」，元数据 `fyne_version` 是 `latest`。
 
-- 解析用 `go list -m fyne.io/tools@latest`，走基座 Dockerfile 的 `GOPROXY`。CNB 侧按腾讯 → goproxy.cn → goproxy.io → direct 依次回退，主源 5xx / 超时会自动换源；GitHub / GitLab 侧走 `proxy.golang.org`，网络不通时同样会失败。只有全部源都失败才需等下一次定时任务，或手动触发并显式填 `fyne_version`。
+- 解析用 `go list -m fyne.io/tools@latest`，走基座 Dockerfile 的 `GOPROXY`。CNB 侧按腾讯 → goproxy.cn → goproxy.io → direct 依次回退，主源 5xx / 超时会自动换源；GitHub 侧走 `proxy.golang.org`，网络不通时同样会失败。只有全部源都失败才需等下一次定时任务，或手动触发并显式填 `fyne_version`。
 - 回退不会阻断构建，但层缓存会失效（缓存键永远等于 `latest`），且冒烟只验证 `fyne` 可执行、不比对版本。
 
 ### fyne 冒烟报 `fyne-version(...)`
@@ -169,7 +164,7 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 
 - `go install` 装成了别的版本：检查 `--build-arg FYNE_VERSION` 与日志里的「fyne_version …」是否一致；
 - 解析到了被 retract 的 `v1.26.0` / `v1.26.1`：这两个 tag 是上游误发并标了 retract，`go list -m fyne.io/tools@latest` 正常不会返回它们，出现时请显式填 `fyne_version`；
-- 想放宽断言时改三份 `build-fyne.sh` 的冒烟段，别只改一侧。
+- 想放宽断言时改两份 `build-fyne.sh` 的冒烟段，别只改一侧。
 
 ### fyne 镜像里 `wails3` 也缺失/多余
 
@@ -186,21 +181,21 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 mygo 的 Linux 后端不带 cgo，它在运行期用 purego `dlopen` GTK3 / WebKitGTK，所以 `.pc` 能解析**不等于**运行期能加载：
 
 - 本地验证：`docker run --rm golang-mygo:local sh -c 'ldconfig -p | grep -E "gtk-3|webkit2gtk-4.1|ayatana-appindicator3"'`。
-- 缺库通常是因为只装了 `-dev` 的间接依赖却删掉了运行库包，或上游改了 Debian 包名（如 `libwebkit2gtk-4.0` → `4.1`）：核对三份 `Dockerfile.mygo` 的 apt 列表与三份 `build-mygo.sh` 的 `ldconfig` 断言。
+- 缺库通常是因为只装了 `-dev` 的间接依赖却删掉了运行库包，或上游改了 Debian 包名（如 `libwebkit2gtk-4.0` → `4.1`）：核对两份 `Dockerfile.mygo` 的 apt 列表与两份 `build-mygo.sh` 的 `ldconfig` 断言。
 - 冒烟里还有 `mygo doctor` 的 `gtk` / `webkit` 关键字断言：`mygo doctor` 自己会探测这两个库，缺库时它先报错。
 
 ### mygo 版本回退成 `latest`
 
 症状：日志里出现「无法解析 mygo 最新版本…回退 latest」，元数据 `mygo_version` 是 `latest`。
 
-- 解析用 `go list -m github.com/egoist/mygo@latest`，走基座 Dockerfile 的 `GOPROXY`。CNB 侧按腾讯 → goproxy.cn → goproxy.io → direct 依次回退，主源 5xx / 超时会自动换源；GitHub / GitLab 侧走 `proxy.golang.org`，网络不通时同样会失败。只有全部源都失败才需等下一次定时任务，或手动触发并显式填 `mygo_version`。
+- 解析用 `go list -m github.com/egoist/mygo@latest`，走基座 Dockerfile 的 `GOPROXY`。CNB 侧按腾讯 → goproxy.cn → goproxy.io → direct 依次回退，主源 5xx / 超时会自动换源；GitHub 侧走 `proxy.golang.org`，网络不通时同样会失败。只有全部源都失败才需等下一次定时任务，或手动触发并显式填 `mygo_version`。
 - 回退不会阻断构建，但层缓存会失效（缓存键永远等于 `latest`），且冒烟只验证 `mygo` 可执行、不比对版本。
 
 ### bun 版本回退成 `latest`
 
 症状：日志里出现「无法解析 bun 最新版本…回退 latest」，元数据 `bun_version` 是 `latest`。
 
-- 解析用 `npm view bun version`，走基座镜像的 npm registry。CNB 侧是腾讯云镜像，上游同步延迟时会失败；GitHub / GitLab 侧走官方 `registry.npmjs.org`。等下一次定时任务，或手动触发并显式填 `bun_version`。
+- 解析用 `npm view bun version`，走基座镜像的 npm registry。CNB 侧是腾讯云镜像，上游同步延迟时会失败；GitHub 侧走官方 `registry.npmjs.org`。等下一次定时任务，或手动触发并显式填 `bun_version`。
 - 回退同样只影响层缓存与元数据，不阻断构建。
 
 ### mygo 冒烟报 `mygo-version(...)`
@@ -209,7 +204,7 @@ mygo 的 Linux 后端不带 cgo，它在运行期用 purego `dlopen` GTK3 / WebK
 
 - `go install` 装成了别的版本：检查 `--build-arg MYGO_VERSION` 与日志里的「mygo_version …」是否一致；
 - 本地用相同 `GOPROXY` 复现 `go install github.com/egoist/mygo/cmd/mygo@<版本>`；
-- 想放宽断言时改三份 `build-mygo.sh` 的冒烟段，别只改一侧。
+- 想放宽断言时改两份 `build-mygo.sh` 的冒烟段，别只改一侧。
 
 ### mygo 镜像里 `fyne` / `wails` 也缺失/多余
 
@@ -225,7 +220,7 @@ mygo 的 Linux 后端不带 cgo，它在运行期用 purego `dlopen` GTK3 / WebK
 
 症状：日志里出现「无法解析 gio 最新版本…回退 latest」，元数据 `gio_version` 是 `latest`。
 
-- 解析用 `go list -m gioui.org/cmd@latest`（gogio CLI），走基座 Dockerfile 的 `GOPROXY`。CNB 侧按腾讯 → goproxy.cn → goproxy.io → direct 依次回退，主源 5xx / 超时会自动换源；GitHub / GitLab 侧走 `proxy.golang.org`，网络不通时同样会失败。只有全部源都失败才需等下一次定时任务，或手动触发并显式填 `gio_version`。
+- 解析用 `go list -m gioui.org/cmd@latest`（gogio CLI），走基座 Dockerfile 的 `GOPROXY`。CNB 侧按腾讯 → goproxy.cn → goproxy.io → direct 依次回退，主源 5xx / 超时会自动换源；GitHub 侧走 `proxy.golang.org`，网络不通时同样会失败。只有全部源都失败才需等下一次定时任务，或手动触发并显式填 `gio_version`。
 - 回退不会阻断构建，但层缓存会失效（缓存键永远等于 `latest`），且冒烟只验证 `gogio` 可执行、不比对版本。
 
 ### gio 冒烟报 `gogio-version(...)`
@@ -234,7 +229,7 @@ mygo 的 Linux 后端不带 cgo，它在运行期用 purego `dlopen` GTK3 / WebK
 
 - `go install` 装成了别的版本：检查 `--build-arg GIO_VERSION` 与日志里的「gio_version …」是否一致；
 - 本地用相同 `GOPROXY` 复现 `go install gioui.org/cmd/gogio@<版本>`；
-- 想放宽断言时改三份 `build-gio.sh` 的冒烟段，别只改一侧。
+- 想放宽断言时改两份 `build-gio.sh` 的冒烟段，别只改一侧。
 
 ### gio 镜像里没有 `gio` 二进制
 
@@ -255,7 +250,7 @@ mygo 的 Linux 后端不带 cgo，它在运行期用 purego `dlopen` GTK3 / WebK
 nsgo 的 Linux 后端不带 cgo，它在运行期用 purego `dlopen` GTK4 / WebKitGTK 6.0 / GStreamer，所以 `.pc` 能解析**不等于**运行期能加载：
 
 - 本地验证：`docker run --rm golang-nsgo:local sh -c 'ldconfig -p | grep -E "gtk-4|webkitgtk-6.0|gstreamer-1.0"'`。
-- 缺库通常是因为只装了 `-dev` 的间接依赖却删掉了运行库包，或上游改了 Debian 包名：核对三份 `Dockerfile.nsgo` 的 apt 列表与三份 `build-nsgo.sh` 的 `ldconfig` 断言（`libgtk-4.so.1` / `libwebkitgtk-6.0.so.4` / `libglib-2.0.so.0` / `libgobject-2.0.so.0` / `libgio-2.0.so.0` / `libpango-1.0.so.0` / `libpangocairo-1.0.so.0` / `libcairo.so.2` / `libfontconfig.so.1` / `libgdk_pixbuf-2.0.so.0` / `libgstreamer-1.0.so.0` / `libgstapp-1.0.so.0` / `libgstvideo-1.0.so.0`）。
+- 缺库通常是因为只装了 `-dev` 的间接依赖却删掉了运行库包，或上游改了 Debian 包名：核对两份 `Dockerfile.nsgo` 的 apt 列表与两份 `build-nsgo.sh` 的 `ldconfig` 断言（`libgtk-4.so.1` / `libwebkitgtk-6.0.so.4` / `libglib-2.0.so.0` / `libgobject-2.0.so.0` / `libgio-2.0.so.0` / `libpango-1.0.so.0` / `libpangocairo-1.0.so.0` / `libcairo.so.2` / `libfontconfig.so.1` / `libgdk_pixbuf-2.0.so.0` / `libgstreamer-1.0.so.0` / `libgstapp-1.0.so.0` / `libgstvideo-1.0.so.0`）。
 
 ### nsgo 冒烟报 `gst:avdec_h264` / `gst:avdec_aac`
 
@@ -269,7 +264,7 @@ nsgo 的 Linux 后端不带 cgo，它在运行期用 purego `dlopen` GTK4 / WebK
 
 症状：日志里出现「无法解析 nsgo_version 最新版本…回退 latest」，元数据 `nsgo_version` 是 `latest`。
 
-- 解析走基座 Dockerfile 的 `GOPROXY`。CNB 侧按腾讯 → goproxy.cn → goproxy.io → direct 依次回退；GitHub / GitLab 侧走 `proxy.golang.org`。只有全部源都失败才需等下一次定时任务，或手动触发并显式填 `nsgo_version`。
+- 解析走基座 Dockerfile 的 `GOPROXY`。CNB 侧按腾讯 → goproxy.cn → goproxy.io → direct 依次回退；GitHub 侧走 `proxy.golang.org`。只有全部源都失败才需等下一次定时任务，或手动触发并显式填 `nsgo_version`。
 - 回退不会阻断构建，但层缓存会失效（缓存键永远等于 `latest`），且冒烟不比对版本。
 
 ### nsgo 镜像里 `viva` 也缺失/多余
@@ -287,7 +282,7 @@ nsgo 的 Linux 后端不带 cgo，它在运行期用 purego `dlopen` GTK4 / WebK
 viva 的 Linux 后端不带 cgo，运行期用 purego `dlopen` XCB / Vulkan / GTK3 / WebKit2GTK 4.1，所以 `.pc` 能解析**不等于**运行期能加载：
 
 - 本地验证：`docker run --rm golang-viva:local sh -c 'ldconfig -p | grep -E "xcb|X11|vulkan|gtk-3|webkit2gtk-4.1"'`。
-- 核对三份 `Dockerfile.viva` 的 apt 列表与三份 `build-viva.sh` 的 `ldconfig` 断言（`libxcb.so.1` / `libxcb-randr.so.0` / `libxcb-sync.so.1` / `libxcb-cursor.so.0` / `libX11.so.6` / `libX11-xcb.so.1` / `libxkbcommon.so.0` / `libxkbcommon-x11.so.0` / `libvulkan.so.1` / `libfontconfig.so.1` / `libglib-2.0.so.0` / `libpango-1.0.so.0` / `libcairo.so.2` / `libgdk_pixbuf-2.0.so.0` / `libgtk-3.so.0` / `libgdk-3.so.0` / `libwebkit2gtk-4.1.so.0` / `libjavascriptcoregtk-4.1.so.0`）。
+- 核对两份 `Dockerfile.viva` 的 apt 列表与两份 `build-viva.sh` 的 `ldconfig` 断言（`libxcb.so.1` / `libxcb-randr.so.0` / `libxcb-sync.so.1` / `libxcb-cursor.so.0` / `libX11.so.6` / `libX11-xcb.so.1` / `libxkbcommon.so.0` / `libxkbcommon-x11.so.0` / `libvulkan.so.1` / `libfontconfig.so.1` / `libglib-2.0.so.0` / `libpango-1.0.so.0` / `libcairo.so.2` / `libgdk_pixbuf-2.0.so.0` / `libgtk-3.so.0` / `libgdk-3.so.0` / `libwebkit2gtk-4.1.so.0` / `libjavascriptcoregtk-4.1.so.0`）。
 
 ### viva 冒烟报 `vulkan-icd`
 
@@ -297,7 +292,7 @@ Vulkan 光有加载器不够，冒烟还会确认 `/usr/share/vulkan/icd.d` 下�
 
 症状：日志里出现「无法解析 viva_version 最新版本…回退 latest」，元数据 `viva_version` 是 `latest`。
 
-- 解析用 `go list -m github.com/vivaui/viva@latest`，走基座 Dockerfile 的 `GOPROXY`。CNB 侧按腾讯 → goproxy.cn → goproxy.io → direct 依次回退；GitHub / GitLab 侧走 `proxy.golang.org`。只有全部源都失败才需等下一次定时任务，或手动触发并显式填 `viva_version`。
+- 解析用 `go list -m github.com/vivaui/viva@latest`，走基座 Dockerfile 的 `GOPROXY`。CNB 侧按腾讯 → goproxy.cn → goproxy.io → direct 依次回退；GitHub 侧走 `proxy.golang.org`。只有全部源都失败才需等下一次定时任务，或手动触发并显式填 `viva_version`。
 - 回退不会阻断构建，但层缓存会失效（缓存键永远等于 `latest`），且冒烟不比对版本。
 
 ### viva 冒烟报 `viva-version(...)`
@@ -306,7 +301,7 @@ Vulkan 光有加载器不够，冒烟还会确认 `/usr/share/vulkan/icd.d` 下�
 
 - `go install` 装成了别的版本：检查 `--build-arg VIVA_VERSION` 与日志里的「viva_version …」是否一致；
 - 解析到了预发布 tag：`resolve_version` 只接受 `vX.Y.Z`，预发布 tag 请显式填 `viva_version`；
-- 想放宽断言时改三份 `build-viva.sh` 的冒烟段，别只改一侧。
+- 想放宽断言时改两份 `build-viva.sh` 的冒烟段，别只改一侧。
 
 ### viva 等基础镜像超时
 
@@ -329,7 +324,6 @@ viva 排在 nsgo 之后 1 小时（距基座十小时），脚本等待基座标
 ### `docker login` 失败
 
 - GitHub：workflow 必须传 `REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}`，并给 `packages: write`。
-- GitLab：确认使用的是 GitLab 自动注入的 `CI_REGISTRY_USER` / `CI_REGISTRY_PASSWORD`，没有被同名项目变量覆盖；job 还必须能访问 `CI_REGISTRY_IMAGE`。
 - CNB：确认 `imports` 引用的 `docker.yml` 正常，`CNB_TOKEN` / `CNB_TOKEN_USER_NAME` 存在。
 
 ### 推送 GHCR 报 denied
@@ -347,14 +341,14 @@ viva 排在 nsgo 之后 1 小时（距基座十小时），脚本等待基座标
 
 ### `go install` 失败
 
-- 检查 `GOPROXY` 是否可达（CNB 镜像为腾讯云，GitHub / GitLab 镜像为 Go 默认代理）。
+- 检查 `GOPROXY` 是否可达（CNB 镜像为腾讯云，GitHub 镜像为 Go 默认代理）。
 - 私有模块需要自行配置 `GOPRIVATE` / 认证，镜像不预置私有源设置。
 - 某个工具版本与 Go 版本不兼容时，先在本机用相同 Go 版本复现。
 
 ### `npm install -g pnpm` 失败
 
 - 检查 `NODE_URL` 是否可下载。
-- CNB 侧 npm registry 用腾讯云，上游同步延迟时可临时改回官方；GitHub / GitLab 侧用官方默认 `registry.npmjs.org`，无需改动。
+- CNB 侧 npm registry 用腾讯云，上游同步延迟时可临时改回官方；GitHub 侧用官方默认 `registry.npmjs.org`，无需改动。
 - Node 版本与 pnpm 版本不兼容时，同步调整 `NODE_VERSION` / `PNPM_VERSION`。
 
 ### 脚本被 imports 改写
@@ -385,18 +379,9 @@ sh -n .github/scripts/build-mygo.sh
 sh -n .github/scripts/build-gio.sh
 sh -n .github/scripts/build-nsgo.sh
 sh -n .github/scripts/build-viva.sh
-sh -n .gitlab/scripts/build-golang.sh
-sh -n .gitlab/scripts/build-fnpack.sh
-sh -n .gitlab/scripts/build-wails3.sh
-sh -n .gitlab/scripts/build-wails2.sh
-sh -n .gitlab/scripts/build-fyne.sh
-sh -n .gitlab/scripts/build-mygo.sh
-sh -n .gitlab/scripts/build-gio.sh
-sh -n .gitlab/scripts/build-nsgo.sh
-sh -n .gitlab/scripts/build-viva.sh
 
 # ShellCheck
-shellcheck -s sh -S warning .cnb/scripts/*.sh .github/scripts/*.sh .gitlab/scripts/*.sh
+shellcheck -s sh -S warning .cnb/scripts/*.sh .github/scripts/*.sh
 
 # 构建（CNB 镜像源）
 docker build -f .cnb/docker/Dockerfile.golang \
@@ -428,9 +413,9 @@ docker build -f .cnb/docker/Dockerfile.viva \
   --build-arg GOLANG_IMAGE=golang:local \
   -t golang-viva:local .
 
-# 构建（GitLab / GitHub 侧：直连官方源）
-docker build -f .gitlab/docker/Dockerfile.golang -t golang:local .
-docker build -f .gitlab/docker/Dockerfile.fnpack \
+# 构建（GitHub 侧：直连官方源）
+docker build -f .github/docker/Dockerfile.golang -t golang:local .
+docker build -f .github/docker/Dockerfile.fnpack \
   --build-arg GOLANG_IMAGE=golang:local \
   -t golang-fnpack:local .
 ```

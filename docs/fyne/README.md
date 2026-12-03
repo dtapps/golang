@@ -4,7 +4,7 @@
 
 在 [Golang 构建环境镜像](../golang/README.md) 之上做两件事：装编译 [Fyne](https://fyne.io) 应用所需的系统依赖（`gcc` + GL / X11 / Wayland 开发包），再 `go install` 一份 `fyne` CLI。用于在 CI / 容器里编译 Fyne 桌面应用。
 
-> **本目录的分工**：fyne 镜像 = 基座镜像 + GL/X11/Wayland 开发包 + `fyne` 二进制，所以这里只收 fyne 专属的内容（版本策略、构建用法、元数据）。构建、CI、标签、镜像源、维护、排错等共用机制都在 [`docs/golang/`](../golang/index.md)，不在这里重复。文档与实现冲突时，以三份 `Dockerfile.fyne` 与三份 `build-fyne.sh` 为准。
+> **本目录的分工**：fyne 镜像 = 基座镜像 + GL/X11/Wayland 开发包 + `fyne` 二进制，所以这里只收 fyne 专属的内容（版本策略、构建用法、元数据）。构建、CI、标签、镜像源、维护、排错等共用机制都在 [`docs/golang/`](../golang/index.md)，不在这里重复。文档与实现冲突时，以两份 `Dockerfile.fyne` 与两份 `build-fyne.sh` 为准。
 
 ## 镜像里有什么
 
@@ -66,11 +66,10 @@ go install fyne.io/tools/cmd/fyne@${FYNE_VERSION}
 
 ## 地址与标签
 
-| 平台   | 地址                                     |
-|--------|------------------------------------------|
-| CNB    | `docker.cnb.cool/dtapp/golang/fyne`      |
-| GitHub | `ghcr.io/dtapps/golang/fyne`             |
-| GitLab | `registry.gitlab.com/dtapps/golang/fyne` |
+| 平台   | 地址                                |
+|--------|-------------------------------------|
+| CNB    | `docker.cnb.cool/dtapp/golang/fyne` |
+| GitHub | `ghcr.io/dtapps/golang/fyne`        |
 
 标签与基座同一套契约：`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`。`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升，所以 fyne 的移动标签永远不会跑到基座前面。完整契约见 [../golang/images-and-tags.md](../golang/images-and-tags.md)。
 
@@ -102,7 +101,6 @@ docker pull ghcr.io/dtapps/golang/fyne@sha256:<fyne_digest>
 
 - CNB：`.cnb/workflows/build-fyne.yml`，每天 06:05 由该文件内的 crontab 定时触发（基座 00:05、fnpack 03:05、wails3 04:05 之后）；也可用「打包 Golang + fyne 镜像（多架构）」按钮手动触发，可填 `version` / `fyne_version`。
 - GitHub：`.github/workflows/build-fyne.yml`，每天 22:05 UTC（北京 06:05）定时触发（基座 16:05 UTC、fnpack 19:05 UTC、wails3 20:05 UTC 之后）；手动触发同样可填 `version` / `fyne_version`。
-- GitLab：`.gitlab/workflows/build-fyne.yml`，在 UI / API 建 `TARGET=fyne` 的 schedule 定时触发（基座先构建）；手动 Run pipeline 时填 `TARGET=fyne`，可再填 `VERSION` / `FYNE_VERSION`，见 [../gitlab.md](../gitlab.md)。
 
 脚本先等 `golang:<go 版本>` 就绪（等不到直接失败），再从它构建、派生单平台标签、跑冒烟、提升移动标签。冒烟断言：
 
@@ -115,7 +113,7 @@ docker pull ghcr.io/dtapps/golang/fyne@sha256:<fyne_digest>
 
 ## 元数据与徽章
 
-CNB 侧写 `.cnb/annotation-fyne.json`，GitHub 侧写 `.github/annotation-fyne.json`，GitLab 侧写 `.gitlab/annotation-fyne.json`（都不入库）。
+CNB 侧写 `.cnb/annotation-fyne.json`，GitHub 侧写 `.github/annotation-fyne.json`（都不入库）。
 
 | 键                  | 含义                                                                  |
 |---------------------|-----------------------------------------------------------------------|
@@ -162,7 +160,7 @@ https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/{key}
 - `commit/latest` 是「最新提交」这一维度，与镜像标签 `latest` 同名但无关。
 - `type: ADD` 对同一 commit 是覆盖语义：同名 key 只保留最后一次构建。要长期锁定某次产物，记下当时的 `fyne_digest` 并按 digest 拉取。
 - 徽章显示灰色 `unknown` 通常意味着：这次构建失败（`cnbcool/annotations` 那步没跑）、key 从未写入，或体积解析拿到了非镜像清单（日志里会有「体积解析失败」警告）。
-- GitHub 侧不写 commit 注解：同样的 JSON 写进 Step Summary，并上传 artifact `fyne-annotation`（保留 30 天）。GitLab 侧同样不写 commit 注解，JSON 作为 job artifact 保留 30 天。跨平台核对以 artifact 为准。
+- GitHub 侧不写 commit 注解：同样的 JSON 写进 Step Summary，并上传 artifact `fyne-annotation`（保留 30 天）。CNB 与 GitHub 两侧核对以 artifact 为准。
 
 ## 十个镜像的关系
 

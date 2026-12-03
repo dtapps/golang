@@ -33,11 +33,10 @@
 
 ## 地址与标签
 
-| 平台   | golang                              | golang/fnpack                              | golang/wails3                              | golang/wails2                              | golang/fyne                              | golang/mygo                              | golang/gio                              | golang/nsgo                              | golang/viva                              |
-|--------|-------------------------------------|--------------------------------------------|--------------------------------------------|--------------------------------------------|------------------------------------------|------------------------------------------|-----------------------------------------|------------------------------------------|------------------------------------------|
-| CNB    | `docker.cnb.cool/dtapp/golang`      | `docker.cnb.cool/dtapp/golang/fnpack`      | `docker.cnb.cool/dtapp/golang/wails3`      | `docker.cnb.cool/dtapp/golang/wails2`      | `docker.cnb.cool/dtapp/golang/fyne`      | `docker.cnb.cool/dtapp/golang/mygo`      | `docker.cnb.cool/dtapp/golang/gio`      | `docker.cnb.cool/dtapp/golang/nsgo`      | `docker.cnb.cool/dtapp/golang/viva`      |
-| GitHub | `ghcr.io/dtapps/golang`             | `ghcr.io/dtapps/golang/fnpack`             | `ghcr.io/dtapps/golang/wails3`             | `ghcr.io/dtapps/golang/wails2`             | `ghcr.io/dtapps/golang/fyne`             | `ghcr.io/dtapps/golang/mygo`             | `ghcr.io/dtapps/golang/gio`             | `ghcr.io/dtapps/golang/nsgo`             | `ghcr.io/dtapps/golang/viva`             |
-| GitLab | `registry.gitlab.com/dtapps/golang` | `registry.gitlab.com/dtapps/golang/fnpack` | `registry.gitlab.com/dtapps/golang/wails3` | `registry.gitlab.com/dtapps/golang/wails2` | `registry.gitlab.com/dtapps/golang/fyne` | `registry.gitlab.com/dtapps/golang/mygo` | `registry.gitlab.com/dtapps/golang/gio` | `registry.gitlab.com/dtapps/golang/nsgo` | `registry.gitlab.com/dtapps/golang/viva` |
+| 平台   | golang                         | golang/fnpack                         | golang/wails3                         | golang/wails2                         | golang/fyne                         | golang/mygo                         | golang/gio                         | golang/nsgo                         | golang/viva                         |
+|--------|--------------------------------|---------------------------------------|---------------------------------------|---------------------------------------|-------------------------------------|-------------------------------------|------------------------------------|-------------------------------------|-------------------------------------|
+| CNB    | `docker.cnb.cool/dtapp/golang` | `docker.cnb.cool/dtapp/golang/fnpack` | `docker.cnb.cool/dtapp/golang/wails3` | `docker.cnb.cool/dtapp/golang/wails2` | `docker.cnb.cool/dtapp/golang/fyne` | `docker.cnb.cool/dtapp/golang/mygo` | `docker.cnb.cool/dtapp/golang/gio` | `docker.cnb.cool/dtapp/golang/nsgo` | `docker.cnb.cool/dtapp/golang/viva` |
+| GitHub | `ghcr.io/dtapps/golang`        | `ghcr.io/dtapps/golang/fnpack`        | `ghcr.io/dtapps/golang/wails3`        | `ghcr.io/dtapps/golang/wails2`        | `ghcr.io/dtapps/golang/fyne`        | `ghcr.io/dtapps/golang/mygo`        | `ghcr.io/dtapps/golang/gio`        | `ghcr.io/dtapps/golang/nsgo`        | `ghcr.io/dtapps/golang/viva`        |
 
 十个镜像使用同一组标签：`1.27.3`、`1.27`、`latest`、`1.27.3-linux-amd64`、`1.27.3-linux-arm64`。完整契约见 [images-and-tags.md](images-and-tags.md)。
 
@@ -53,8 +52,6 @@ docker run --rm ghcr.io/dtapps/golang/mygo:latest mygo version
 docker run --rm ghcr.io/dtapps/golang/gio:latest gogio 2>&1 | head -5   # gogio 没有 version 子命令
 docker run --rm ghcr.io/dtapps/golang/nsgo:latest nsgo --help
 docker run --rm ghcr.io/dtapps/golang/viva:latest viva --version
-# GitLab Registry 同标签
-docker run --rm -it registry.gitlab.com/dtapps/golang:latest bash
 ```
 
 ## 怎么构建
@@ -67,7 +64,6 @@ CI 按平台和镜像拆开，每个镜像一条流水线：
 
 - CNB：`.cnb/workflows/build-{golang,fnpack,wails3,wails2,fyne,mygo,gio,nsgo,viva,asuka}.yml`，每日由各 workflow 内的 crontab 先后触发（00:05 golang、03:05 fnpack，之后依次 04:05 wails3、06:05 fyne、07:05 mygo、08:05 gio、09:05 nsgo、10:05 viva、11:05 asuka）。
 - GitHub：`.github/workflows/build-{golang,fnpack,wails3,wails2,fyne,mygo,gio,nsgo,viva,asuka}.yml`，各自按定时任务触发（16:05 UTC golang、19:05 UTC fnpack，之后依次 20:05 wails3、22:05 fyne、23:05 mygo、00:05 gio、01:05 nsgo、02:05 viva UTC）。
-- GitLab：`.gitlab/workflows/build-{golang,fnpack,wails3,wails2,fyne,mygo,gio,nsgo,viva,asuka}.yml`，由 Pipeline schedules 触发（与 GitHub 同样的时间表），`TARGET` 选镜像；wails2 那条暂时停用。
 
 本地构建见 [build.md](build.md)，事件矩阵见 [ci-pipeline.md](ci-pipeline.md)。
 

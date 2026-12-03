@@ -162,13 +162,13 @@ docker buildx build \
   --push .   # 多架构只能推 registry 或 --load 单平台
 ```
 
-arm64 在 amd64 机器上依赖 QEMU/binfmt；GitHub workflow 用 `docker/setup-qemu-action`，GitLab job 在 `before_script` 里跑 `tonistiigi/binfmt`，CNB 的 docker 服务自带多架构支持。
+arm64 在 amd64 机器上依赖 QEMU/binfmt；GitHub workflow 用 `docker/setup-qemu-action`，CNB 的 docker 服务自带多架构支持。
 
 ## CI 构建流程
 
 十个镜像由十个脚本分别发布。基础镜像先跑，fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 再各自 `FROM` 它。
 
-基础镜像（`.cnb/scripts/build-golang.sh` / `.github/scripts/build-golang.sh` / `.gitlab/scripts/build-golang.sh`）：
+基础镜像（`.cnb/scripts/build-golang.sh` / `.github/scripts/build-golang.sh`）：
 
 1. 解析 Dockerfile 的 `GO_VERSION` / `DEBIAN_VERSION`，可选被 `version` 输入覆盖。
 2. 起一次性容器执行 `go version`，得到实际版本（如 `1.27.3`）。
@@ -181,7 +181,7 @@ arm64 在 amd64 机器上依赖 QEMU/binfmt；GitHub workflow 用 `docker/setup-
 9. 提升 `<major.minor>` 与 `latest`。
 10. 写 golang 元数据：`tools` 一行汇总各工具版本，另外每个工具再落一个扁平 key（`golangci_lint_version` 等），apt 装的系统包版本汇总成 `apt_versions`（清单取自 Dockerfile、版本取自镜像内 `dpkg`）。工具版本取**镜像里实际装上的**（冒烟容器里 `go version -m` / `node -v` 等），不是解析出的目标版本，见 [images-and-tags.md](images-and-tags.md#元数据)。
 
-fnpack 镜像（`.cnb/scripts/build-fnpack.sh` / `.github/scripts/build-fnpack.sh` / `.gitlab/scripts/build-fnpack.sh`）：
+fnpack 镜像（`.cnb/scripts/build-fnpack.sh` / `.github/scripts/build-fnpack.sh`）：
 
 1. 从同一份 Dockerfile.golang 解析 `GO_VERSION` / `DEBIAN_VERSION`，得到同一个 `<go 版本>` 标签（两侧解析的是同一个上游浮动引用 `golang:1-trixie`；若上游恰好在两条流水线之间发了新版，fnpack 会因找不到对应标签而安全失败，次日自动对齐）。
 2. 等 `golang:<go 版本>` 在 registry 出现（两侧都靠错开的定时任务保证）。
@@ -193,7 +193,7 @@ fnpack 镜像（`.cnb/scripts/build-fnpack.sh` / `.github/scripts/build-fnpack.s
 8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 fnpack 的对应标签。
 9. 写 fnpack 元数据。
 
-wails3 镜像（`.cnb/scripts/build-wails3.sh` / `.github/scripts/build-wails3.sh` / `.gitlab/scripts/build-wails3.sh`）：
+wails3 镜像（`.cnb/scripts/build-wails3.sh` / `.github/scripts/build-wails3.sh`）：
 
 1. 解析同一个 `<go 版本>` 标签。
 2. 确定 `WAILS3_VERSION`：输入优先；留空时先用 `go list -m github.com/wailsapp/wails/v3@latest` 解析最新稳定 tag（走基座 Dockerfile 的 `GOPROXY`），解析不到才回退 `latest` 交给 `go install`。
@@ -205,9 +205,9 @@ wails3 镜像（`.cnb/scripts/build-wails3.sh` / `.github/scripts/build-wails3.s
 8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 wails3 的对应标签。
 9. 写 wails3 元数据（含 `wails3_version`）。
 
-wails2 镜像（`.cnb/scripts/build-wails2.sh` / `.github/scripts/build-wails2.sh` / `.gitlab/scripts/build-wails2.sh`）与 wails3 同构：解析 `WAILS2_VERSION`（`go list -m github.com/wailsapp/wails/v2@latest`）→ 等基座 → 构建推送 `golang/wails2:<go 版本>` → 派生单平台标签 → 冒烟 → 受基座约束地提升移动标签 → 写元数据。
+wails2 镜像（`.cnb/scripts/build-wails2.sh` / `.github/scripts/build-wails2.sh`）与 wails3 同构：解析 `WAILS2_VERSION`（`go list -m github.com/wailsapp/wails/v2@latest`）→ 等基座 → 构建推送 `golang/wails2:<go 版本>` → 派生单平台标签 → 冒烟 → 受基座约束地提升移动标签 → 写元数据。
 
-fyne 镜像（`.cnb/scripts/build-fyne.sh` / `.github/scripts/build-fyne.sh` / `.gitlab/scripts/build-fyne.sh`）同样与 wails3 同构：
+fyne 镜像（`.cnb/scripts/build-fyne.sh` / `.github/scripts/build-fyne.sh`）同样与 wails3 同构：
 
 1. 解析同一个 `<go 版本>` 标签。
 2. 确定 `FYNE_VERSION`：输入优先；留空时先用 `go list -m fyne.io/tools@latest` 解析最新稳定 tag（走基座 Dockerfile 的 `GOPROXY`），解析不到才回退 `latest` 交给 `go install`。
@@ -219,7 +219,7 @@ fyne 镜像（`.cnb/scripts/build-fyne.sh` / `.github/scripts/build-fyne.sh` / `
 8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 fyne 的对应标签。
 9. 写 fyne 元数据（含 `fyne_version`）。
 
-mygo 镜像（`.cnb/scripts/build-mygo.sh` / `.github/scripts/build-mygo.sh` / `.gitlab/scripts/build-mygo.sh`）与 fyne 同构，只是多解析一个版本：
+mygo 镜像（`.cnb/scripts/build-mygo.sh` / `.github/scripts/build-mygo.sh`）与 fyne 同构，只是多解析一个版本：
 
 1. 解析同一个 `<go 版本>` 标签。
 2. 确定 `MYGO_VERSION` 与 `BUN_VERSION`：输入优先；留空时先用 `go list -m github.com/egoist/mygo@latest` 解析 mygo 最新稳定 tag、用 `npm view bun version` 解析 bun 最新稳定版（都走基座镜像的 GOPROXY / npm 源），解析不到才各自回退 `latest`。
@@ -231,7 +231,7 @@ mygo 镜像（`.cnb/scripts/build-mygo.sh` / `.github/scripts/build-mygo.sh` / `
 8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 mygo 的对应标签。
 9. 写 mygo 元数据（含 `mygo_version` / `bun_version`）。
 
-gio 镜像（`.cnb/scripts/build-gio.sh` / `.github/scripts/build-gio.sh` / `.gitlab/scripts/build-gio.sh`）与 mygo 同构，同样在构建前解析版本：
+gio 镜像（`.cnb/scripts/build-gio.sh` / `.github/scripts/build-gio.sh`）与 mygo 同构，同样在构建前解析版本：
 
 1. 解析同一个 `<go 版本>` 标签。
 2. 确定 `GIO_VERSION`：输入优先；留空时先用 `go list -m gioui.org/cmd@latest` 解析 gogio CLI 最新稳定 tag（走基座镜像的 GOPROXY），解析不到才回退 `latest`。
@@ -243,7 +243,7 @@ gio 镜像（`.cnb/scripts/build-gio.sh` / `.github/scripts/build-gio.sh` / `.gi
 8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 gio 的对应标签。
 9. 写 gio 元数据（含 `gio_version`）。
 
-nsgo 镜像（`.cnb/scripts/build-nsgo.sh` / `.github/scripts/build-nsgo.sh` / `.gitlab/scripts/build-nsgo.sh`）与 gio 同构：
+nsgo 镜像（`.cnb/scripts/build-nsgo.sh` / `.github/scripts/build-nsgo.sh`）与 gio 同构：
 
 1. 解析同一个 `<go 版本>` 标签。
 2. 确定 `NSGO_VERSION`：输入优先；留空时先用 `go list -m github.com/nsgo-dev/nsgo@latest` 解析最新版本（走基座镜像的 GOPROXY；上游无 tag，得到的是伪版本），解析不到才回退 `latest`。
@@ -255,7 +255,7 @@ nsgo 镜像（`.cnb/scripts/build-nsgo.sh` / `.github/scripts/build-nsgo.sh` / `
 8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 nsgo 的对应标签。
 9. 写 nsgo 元数据（含 `nsgo_version`）。
 
-viva 镜像（`.cnb/scripts/build-viva.sh` / `.github/scripts/build-viva.sh` / `.gitlab/scripts/build-viva.sh`）与 gio 同构：
+viva 镜像（`.cnb/scripts/build-viva.sh` / `.github/scripts/build-viva.sh`）与 gio 同构：
 
 1. 解析同一个 `<go 版本>` 标签。
 2. 确定 `VIVA_VERSION`：输入优先；留空时先用 `go list -m github.com/vivaui/viva@latest` 解析最新稳定 tag（走基座镜像的 GOPROXY），解析不到才回退 `latest`。
@@ -274,7 +274,7 @@ golang 镜像：
 - `go version` 与解析出的版本一致
 - 以下命令都存在：`go node npm pnpm git curl make jq zip unzip pkg-config upx nfpm goreleaser sqlc ent entc golangci-lint govulncheck shfmt dockerfmt yamlfmt gojq sql-formatter gotestsum markdownfmt jsonfmt gocover-cobertura gcov2lcov task gh cnb wixl edgeone wrangler esa-cli hugo`
 - `date +%z` 为 `+0800`（`TZ=Asia/Shanghai` 生效、`tzdata` 到位）
-- 运行时 git 放开（GitHub / CNB / GitLab 三侧镜像，默认关）：容器带 `CI=true` + 平台变量（`GITHUB_ACTIONS=true` / `CNB=true` / `GITLAB_CI=true`）+ 显式开关 `GIT_SHIM_SAFE_DIRECTORY=true` 时调用一次 `git` 后系统级 `safe.directory` 含 `*`；缺开关或都不带时不含（`git` 是指向包装脚本的 `/usr/local/bin/git`；第一次放开还会在 stderr 打一行 `git-shim: 已登记 safe.directory …`，可直接在日志里确认）
+- 运行时 git 放开（GitHub / CNB 两侧镜像，默认关）：容器带 `CI=true` + 平台变量（`GITHUB_ACTIONS=true` / `CNB=true`）+ 显式开关 `GIT_SHIM_SAFE_DIRECTORY=true` 时调用一次 `git` 后系统级 `safe.directory` 含 `*`；缺开关或都不带时不含（`git` 是指向包装脚本的 `/usr/local/bin/git`；第一次放开还会在 stderr 打一行 `git-shim: 已登记 safe.directory …`，可直接在日志里确认）
 - 以下工具的版本命令能实际执行（`--version` / `version` / `-v` 任一成功，防 latest 升级装进坏二进制）：`node npm pnpm upx nfpm goreleaser sqlc golangci-lint gojq shfmt gotestsum task gh cnb wixl edgeone wrangler esa-cli hugo`
 - `fnpack` **不存在**
 
@@ -350,7 +350,7 @@ viva 镜像：
 
 ### 缓存
 
-三侧都启用 **buildx 层缓存**，写到 `<镜像>:buildcache`（CNB 制品库 / GHCR / GitLab Registry 各一份），`mode=min`：单阶段构建，每一层都在最终镜像里，min 已覆盖整条链，而且不会产生没人引用的孤儿 blob。
+两侧都启用 **buildx 层缓存**，写到 `<镜像>:buildcache`（CNB 制品库 / GHCR 各一份），`mode=min`：单阶段构建，每一层都在最终镜像里，min 已覆盖整条链，而且不会产生没人引用的孤儿 blob。
 
 工作方式：
 
@@ -387,13 +387,5 @@ CACHE=off source .cnb/scripts/build-golang.sh
 | GitHub | gio    | Actions → build-gio → Run workflow（需基础镜像已存在）    | 同上 + `gio_version`                  |
 | GitHub | nsgo   | Actions → build-nsgo → Run workflow（需基础镜像已存在）   | 同上 + `nsgo_version`                 |
 | GitHub | viva   | Actions → build-viva → Run workflow（需基础镜像已存在）   | 同上 + `viva_version`                 |
-| GitLab | 任意   | CI/CD → Pipelines → Run pipeline                          | `TARGET` 选镜像；`VERSION` 同上       |
-| GitLab | golang | 定时 schedule，`TARGET=golang`                            | `VERSION`：留空 / 1.27 / 1.27.3       |
-| GitLab | fnpack | 定时 schedule，`TARGET=fnpack`（需基础镜像已存在）        | 同上 + `FNPACK_VERSION`               |
-| GitLab | fyne   | 定时 schedule，`TARGET=fyne`（需基础镜像已存在）          | 同上 + `FYNE_VERSION`                 |
-| GitLab | mygo   | 定时 schedule，`TARGET=mygo`（需基础镜像已存在）          | 同上 + `MYGO_VERSION` / `BUN_VERSION` |
-| GitLab | gio    | 定时 schedule，`TARGET=gio`（需基础镜像已存在）           | 同上 + `GIO_VERSION`                  |
-| GitLab | nsgo   | 定时 schedule，`TARGET=nsgo`（需基础镜像已存在）          | 同上 + `NSGO_VERSION`                 |
-| GitLab | viva   | 定时 schedule，`TARGET=viva`（需基础镜像已存在）          | 同上 + `VIVA_VERSION`                 |
 
 留空表示使用 Dockerfile 的默认值：`golang:1-trixie` 自动跟随最新稳定 Go。填 `1.27` 会跟随该 minor 的最新补丁，填 `1.27.3` 精确到补丁版本。标签里的版本始终是解析后的实际版本。
