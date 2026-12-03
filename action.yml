@@ -461,10 +461,84 @@ runs:
         path: ${{ steps.go-check.outputs.gobin }}
         key: go-gui-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.commands.outputs.cli_cache_key }}
 
-    # 执行：同 Check Go，且有安装命令、缓存未命中
+    # 缓存完整性校验：缓存命中 ≠ 二进制真的在。曾出现过「缓存恢复成功但 go/bin 里
+    # 没有二进制」的坏缓存（Windows runner 上 GOPATH/bin 路径混用 \ 和 /，tar 打包/恢复
+    # 路径可能对不上），命中即跳过安装会让后续步骤全部 command not found。
+    # 这里检查 framework CLI 是否真的存在：
+    #   - 存在 → 一切照旧（Install CLI 继续跳过）
+    #   - 不存在且来自缓存命中 → 视为坏缓存：调 API 删除该缓存条目（防止之后的运行
+    #     继续命中同一份坏缓存），并放行 Install CLI 重装。本次运行结束时 actions/cache
+    #     的 post 步骤会用重装后的好内容重新保存同一 key。
+    #     删除缓存需要调用方 workflow 的 GITHUB_TOKEN 带 actions: write 权限；没有时
+    #     只告警不阻断（本次运行仍会重装，但坏缓存还在，请调用方补权限后重跑）。
+    # 执行：同 Check Go，且 cache=true（未开缓存时无需校验）
+    - name: Verify CLI binaries
+      id: cli-verify
+      if: (runner.os != 'Linux' || inputs.setup-only == 'true') && inputs.cache == 'true'
+      shell: bash
+      env:
+        FRAMEWORK: ${{ inputs.framework }}
+        GOBIN_DIR: ${{ steps.go-check.outputs.gobin }}
+        CACHE_KEY: go-gui-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.commands.outputs.cli_cache_key }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        # 框架对应的 CLI 二进制名；gio / golang 没有 CLI，跳过校验
+        case "${FRAMEWORK}" in
+          wails3) bin_name=wails3 ;;
+          wails2) bin_name=wails ;;
+          fyne)   bin_name=fyne ;;
+          mygo)   bin_name=mygo ;;
+          fnpack) bin_name=fnpack ;;
+          asuka)  bin_name=asuka ;;
+          nsgo)   bin_name=nsgo ;;
+          viva)   bin_name=viva ;;
+          gio | golang) bin_name='' ;;
+          *) bin_name='' ;;
+        esac
+        if [ -z "${bin_name}" ]; then
+          echo "missing=false" >>"${GITHUB_OUTPUT}"
+          exit 0
+        fi
+        if [ "${RUNNER_OS}" = "Windows" ]; then
+          target="${GOBIN_DIR}/${bin_name}.exe"
+        else
+          target="${GOBIN_DIR}/${bin_name}"
+        fi
+        if [ -f "${target}" ]; then
+          echo "missing=false" >>"${GITHUB_OUTPUT}"
+          echo "CLI 校验通过：${target}"
+          exit 0
+        fi
+        echo "missing=true" >>"${GITHUB_OUTPUT}"
+        echo "::warning::CLI 缓存命中但 ${target} 不存在（坏缓存），本次将重新安装"
+        # 仅当本次确实命中过缓存时才需要删除坏缓存；未命中（缓存缺失/未保存过）则无需删
+        if [ "${{ steps.cli-cache.outputs.cache-hit }}" != "true" ]; then
+          exit 0
+        fi
+        echo "删除坏缓存: ${CACHE_KEY}"
+        http="$(curl -fsS -o /dev/null -w '%{http_code}' -X DELETE \
+          -H "Authorization: Bearer ${GH_TOKEN}" \
+          -H "Accept: application/vnd.github+json" \
+          -G --data-urlencode "key=${CACHE_KEY}" \
+          "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/caches" || true)"
+        case "${http}" in
+          204)
+            echo "✓ 已删除坏缓存（本次重装后 post 步骤会保存新缓存）"
+            ;;
+          403)
+            echo "::warning::删除坏缓存被拒（HTTP=403）：调用方 workflow 的 permissions 需要加 actions: write。" \
+              "本次仍会重装 CLI，但坏缓存未删除，之后的运行还会命中它，请补权限后重跑"
+            ;;
+          *)
+            echo "::warning::删除坏缓存失败（HTTP=${http}），本次仍会重装 CLI；坏缓存未删除，之后可能再次命中"
+            ;;
+        esac
+
+    # 执行：同 Check Go，且有安装命令、缓存未命中或校验发现坏缓存
     - name: Install CLI
-      if: steps.commands.outputs.install != '' && (runner.os != 'Linux' || inputs.setup-only == 'true') && steps.cli-cache.outputs.cache-hit
-        != 'true'
+      if: steps.commands.outputs.install != '' && (runner.os != 'Linux' || inputs.setup-only == 'true') &&
+        (steps.cli-cache.outputs.cache-hit != 'true' || steps.cli-verify.outputs.missing == 'true')
       shell: ${{ inputs.native-shell }}
       working-directory: ${{ inputs.working-directory }}
       env:
