@@ -83,8 +83,8 @@ curl -sI https://files.m.daocloud.io/github.com/upx/upx/releases/download/v5.2.1
 curl -sI https://files.m.daocloud.io/nodejs.org/dist/v26.12.1/node-v26.12.1-linux-x64.tar.xz | head -1
 
 # fnpack（ARM 产物文件名是 arm，不是 arm64）
-curl -sI https://static2.fnnas.com/fnpack/fnpack-1.2.3-linux-amd64 | head -1
-curl -sI https://static2.fnnas.com/fnpack/fnpack-1.2.3-linux-arm | head -1
+curl -sI https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64 | head -1
+curl -sI https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-arm | head -1
 
 # Go module proxy 三个源：同一模块的 .mod 应都返回 200，哪个返回 500 就是哪个源故障
 for p in https://mirrors.cloud.tencent.com/go/ https://goproxy.cn https://goproxy.io; do

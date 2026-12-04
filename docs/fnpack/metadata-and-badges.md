@@ -13,7 +13,7 @@
   "fnpack_digest_short": "前 12 位",
   "fnpack_size": "1234.5MB",
   "fnpack_size_arm64": "1230.2MB",
-  "fnpack_version": "1.2.3",
+  "fnpack_version": "1.3.4",
   "image_version": "1.27.3",
   "golang_version": "1.27.3",
   "fnpack_base_image": "docker.cnb.cool/dtapp/golang:1.27.3",

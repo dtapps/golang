@@ -134,7 +134,7 @@ action 第一步按 framework 生成三组命令，**Linux 与原生分支共用
 | `VIVA_CLI_PIN`   | `latest` | viva CLI（`github.com/vivaui/viva`）    |
 | `ASUKA_CLI_PIN`  | `latest` | asuka CLI（`github.com/egoist/asuka`）  |
 | `TASK_CLI_PIN`   | `latest` | `tools: task` 时安装的 go-task          |
-| `FNPACK_CLI_PIN` | `1.2.3`  | **例外**：官方下载 URL 必须带具体版本号 |
+| `FNPACK_CLI_PIN` | `1.3.4`  | **例外**：官方下载 URL 必须带具体版本号 |
 
 有 `latest` 时缓存键按 ISO 周换，所以不会被缓存永远冻在第一次装到的版本上。
 

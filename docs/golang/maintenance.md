@@ -77,7 +77,7 @@ https://static2.fnnas.com/fnpack/fnpack-<版本>-linux-<arch>
 
 `<arch>` 为 `amd64` 或 `arm`（ARM 用 `arm`，不是 `arm64`）。升级后三个文件都要先用 `curl -sI` 确认对应产物存在。
 
-想先验证某个版本时，可以手动触发 CNB / GitHub 各自的 `build-fnpack` 并填 `fnpack_version`，确认产物可用后再改两份 Dockerfile 的默认值；不填则使用 Dockerfile 里的默认版本（当前 `1.2.3`，上游暂无 latest 查询接口，暂作为最新版本）。
+想先验证某个版本时，可以手动触发 CNB / GitHub 各自的 `build-fnpack` 并填 `fnpack_version`，确认产物可用后再改两份 Dockerfile 的默认值；不填则使用 Dockerfile 里的默认版本（当前 `1.3.4`，上游暂无 latest 查询接口，暂作为最新版本）。
 
 ## 升级 wails3
 

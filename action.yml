@@ -159,7 +159,7 @@ runs:
         # go-task：tools=task 时安装
         TASK_CLI_PIN="${TASK_CLI_PIN:-latest}"
         # fnpack 例外：官方 URL 里必须带具体版本号，没有 latest 这一档
-        FNPACK_CLI_PIN="${FNPACK_CLI_PIN:-1.2.3}"
+        FNPACK_CLI_PIN="${FNPACK_CLI_PIN:-1.3.4}"
 
         case "${WORKING_DIRECTORY}" in
           /* | [[:alpha:]]:*)

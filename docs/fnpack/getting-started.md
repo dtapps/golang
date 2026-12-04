@@ -81,4 +81,4 @@ jobs:
 注意两点：
 
 - 标签里的版本是 **Go 版本**，不是 fnpack 版本；fnpack 自身版本只在元数据 `fnpack_version` 里。
-- fnpack 的版本升级改的是 Dockerfile 的 `FNPACK_VERSION`（见 [基座维护手册](../golang/maintenance.md) 的「升级 fnpack」），不是靠标签选择。手动触发构建时也可以填 `fnpack_version` 临时覆盖；留空则使用 Dockerfile 的 `FNPACK_VERSION`（当前 `1.2.3`，上游暂无 latest 查询接口，暂作为最新版本）。
+- fnpack 的版本升级改的是 Dockerfile 的 `FNPACK_VERSION`（见 [基座维护手册](../golang/maintenance.md) 的「升级 fnpack」），不是靠标签选择。手动触发构建时也可以填 `fnpack_version` 临时覆盖；留空则使用 Dockerfile 的 `FNPACK_VERSION`（当前 `1.3.4`，上游暂无 latest 查询接口，暂作为最新版本）。
