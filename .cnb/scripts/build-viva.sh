@@ -207,10 +207,17 @@ resolve_viva_latest() {
   if [ -n "${DOCKERFILE_GOPROXY}" ]; then
     set -- "$@" -e "GOPROXY=${DOCKERFILE_GOPROXY}"
   fi
-  docker run "$@" "golang:${GO_REF}" sh -s <<'RESOLVE_EOF'
+  script_resolve=$(
+    cat <<'RESOLVE_EOF'
 set -eu
 go list -m -f '{{.Version}}' github.com/vivaui/viva@latest
 RESOLVE_EOF
+  )
+  # 用 base64 传给 sh -c，避免走 stdin：CNB 上 `docker run -i ... sh -s <<EOF`
+  # 可能拿到空 stdin，sh 读到空脚本会静默退出 0，解析结果变成空串。
+  # 与 build-golang.sh 里解析工具版本的做法保持一致。
+  b64_resolve=$(printf '%s' "${script_resolve}" | base64 | tr -d '\n')
+  docker run "$@" "golang:${GO_REF}" sh -c "printf '%s' '${b64_resolve}' | base64 -d | sh"
 }
 
 # ---------- 0. 环境检查 ----------

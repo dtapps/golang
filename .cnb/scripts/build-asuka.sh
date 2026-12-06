@@ -217,27 +217,44 @@ resolve_asuka_latest() {
   if [ -n "${DOCKERFILE_GOPROXY}" ]; then
     set -- "$@" -e "GOPROXY=${DOCKERFILE_GOPROXY}"
   fi
-  docker run "$@" "golang:${GO_REF}" sh -s <<'RESOLVE_EOF'
+  script_resolve=$(
+    cat <<'RESOLVE_EOF'
 set -eu
 go list -m -f '{{.Version}}' github.com/egoist/asuka@latest
 RESOLVE_EOF
+  )
+  # 用 base64 传给 sh -c，避免走 stdin：CNB 上 `docker run -i ... sh -s <<EOF`
+  # 可能拿到空 stdin，sh 读到空脚本会静默退出 0，解析结果变成空串。
+  # 与 build-golang.sh 里解析工具版本的做法保持一致。
+  b64_resolve=$(printf '%s' "${script_resolve}" | base64 | tr -d '\n')
+  docker run "$@" "golang:${GO_REF}" sh -c "printf '%s' '${b64_resolve}' | base64 -d | sh"
 }
 
-# 探针：这个版本到底装不装得上？在基础镜像里真的装一次（只跑 linux/amd64，
-# arm64 交给后面的 buildx 阶段）。模块下载失败、编译失败（架构相关的编译
-# 错误）都会在这里暴露，脚本据此决定要不要降一个 patch 版本。
+# 探针：这个版本到底装不装得上？在基础镜像里真的装一次，固定按 linux/amd64 编译
+# （GOOS/GOARCH 交叉编译，纯 Go 不需要 QEMU）。两个架构的 build 流水线因此得到
+# 同一个判定，不会出现 amd64 降级、arm64 不降级导致的跨架构版本分裂。
+# 模块下载失败、编译失败（含架构相关的编译错误）都会在这里暴露，脚本据此决定
+# 要不要降一个 patch 版本；asuka 若引入 cgo，交叉编译失败只会让它走降级分支。
 probe_asuka_install() {
   probe_version=$1
-  set -- --rm -i --platform "${PLATFORM}"
+  set -- --rm
   if [ -n "${DOCKERFILE_GOPROXY}" ]; then
     set -- "$@" -e "GOPROXY=${DOCKERFILE_GOPROXY}"
   fi
-  set -- "$@" -e "ASUKA_PROBE_VERSION=${probe_version}"
-  docker run "$@" "golang:${GO_REF}" sh -s <<'PROBE_EOF'
+  set -- "$@" -e "ASUKA_PROBE_VERSION=${probe_version}" \
+    -e "GOOS=linux" -e "GOARCH=amd64"
+  script_probe=$(
+    cat <<'PROBE_EOF'
 set -eu
 go install "github.com/egoist/asuka/cmd/asuka@${ASUKA_PROBE_VERSION}"
 test -x "${GOPATH}/bin/asuka"
 PROBE_EOF
+  )
+  # 用 base64 传给 sh -c，避免走 stdin：CNB 上 `docker run -i ... sh -s <<EOF`
+  # 可能拿到空 stdin，sh 读到空脚本会静默退出 0，解析结果变成空串。
+  # 与 build-golang.sh 里解析工具版本的做法保持一致。
+  b64_probe=$(printf '%s' "${script_probe}" | base64 | tr -d '\n')
+  docker run "$@" "golang:${GO_REF}" sh -c "printf '%s' '${b64_probe}' | base64 -d | sh"
 }
 
 # ---------- 0. 环境检查 ----------
@@ -351,21 +368,25 @@ case "$asuka_version" in
     ;;
 esac
 
-# 探针 + 自动降级：候选版本装不上（模块下载失败 / 编译失败）就降一个 patch
-# 版本重试一次，只降一次。上游发出版本问题时流水线不会卡在 go install。
-if probe_asuka_install "${ASUKA_VERSION}"; then
-  info "asuka ${ASUKA_VERSION} 探针通过（linux/amd64 可安装）"
-else
-  PREV_VERSION="$(previous_patch_version "${ASUKA_VERSION}" || true)"
-  if [ -z "${PREV_VERSION}" ]; then
-    die "asuka ${ASUKA_VERSION} 安装失败，且没有可回退的上一个 patch 版本：请手动指定 asuka_version"
+# merge 阶段不再探针：版本只由 build 阶段决定，合并后一律以镜像里实际装上的
+# 为准，避免 build 与 merge 两次解析之间上游发版造成误判。
+if [ "${STAGE}" = "build" ]; then
+  # 探针 + 自动降级：候选版本装不上（模块下载失败 / 编译失败）就降一个 patch
+  # 版本重试一次，只降一次。上游发出版本问题时流水线不会卡在 go install。
+  if probe_asuka_install "${ASUKA_VERSION}"; then
+    info "asuka ${ASUKA_VERSION} 探针通过（linux/amd64 可安装）"
+  else
+    PREV_VERSION="$(previous_patch_version "${ASUKA_VERSION}" || true)"
+    if [ -z "${PREV_VERSION}" ]; then
+      die "asuka ${ASUKA_VERSION} 安装失败，且没有可回退的上一个 patch 版本：请手动指定 asuka_version"
+    fi
+    warn "asuka ${ASUKA_VERSION} 安装失败（下载或编译），回退到 ${PREV_VERSION} 重试一次"
+    if ! probe_asuka_install "${PREV_VERSION}"; then
+      die "asuka ${ASUKA_VERSION} 与 ${PREV_VERSION} 都装不上（下载或编译失败）：请手动指定 asuka_version"
+    fi
+    ASUKA_VERSION="${PREV_VERSION}"
+    info "asuka 版本回退到 ${ASUKA_VERSION}"
   fi
-  warn "asuka ${ASUKA_VERSION} 安装失败（下载或编译），回退到 ${PREV_VERSION} 重试一次"
-  if ! probe_asuka_install "${PREV_VERSION}"; then
-    die "asuka ${ASUKA_VERSION} 与 ${PREV_VERSION} 都装不上（下载或编译失败）：请手动指定 asuka_version"
-  fi
-  ASUKA_VERSION="${PREV_VERSION}"
-  info "asuka 版本回退到 ${ASUKA_VERSION}"
 fi
 
 # ---------- 4. 时间戳与标签 ----------

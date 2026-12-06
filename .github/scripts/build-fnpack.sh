@@ -29,7 +29,7 @@
 #   version        选填，Go 版本：留空 = Dockerfile 的 GO_VERSION；
 #                  也可填 1.27 / 1.27.3
 #   fnpack_version 选填，fnpack 版本：留空 / latest = Dockerfile 的
-#                  FNPACK_VERSION（当前 1.2.3，暂作为最新版本）；也可填 1.2.3
+#                  FNPACK_VERSION（当前 1.3.4，暂作为最新版本）；也可填 1.3.4
 #
 # 镜像源：fnpack 从 https://static2.fnnas.com 直接下载，不走 GitHub Release 代理。
 #
@@ -239,7 +239,7 @@ case "$version" in
       || die "version 只接受 1.27 / 1.27.3，收到：${version}"
     ;;
 esac
-# fnpack_version 留空 / latest：使用 Dockerfile 的默认值（当前 1.2.3），
+# fnpack_version 留空 / latest：使用 Dockerfile 的默认值（当前 1.3.4），
 # 因为上游 static2.fnnas.com 没有可查询 latest 的接口，暂时把它当作最新版本。
 case "$fnpack_version" in
   '' | latest) : ;;

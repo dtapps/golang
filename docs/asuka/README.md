@@ -43,11 +43,11 @@
 
 解析失败（GOPROXY 网络问题、拿不到 `latest`）时脚本会 `警告` 并回退到 `ASUKA_FALLBACK_VERSION`（`v0.1.0`），保证本次构建仍然能产出可用镜像。
 
-**装不上就自动降一个 patch 版本**：脚本在构建前会先「探针」一次——在基础镜像里真的 `go install` 一次候选版本（只跑 `linux/amd64`）。模块下载失败、编译失败（例如上游某个版本在 amd64 上编译不过）都会在这里暴露。探针失败时脚本自动把版本降一格重试一次（`v1.2.3` → `v1.2.2`），**只降一次**：`v1.2.2` 再装不上就直接报错退出，不会继续往下降。上游发出版本问题时（asuka 是 pre-1.0 的实验项目，出问题的概率不低）流水线还能照常产出镜像，而不是整条卡在 `go install`。
+**装不上就自动降一个 patch 版本**：脚本在构建前会先「探针」一次——在基础镜像里真的 `go install` 一次候选版本。探针固定按 `linux/amd64` 编译（`GOOS`/`GOARCH` 交叉编译，纯 Go 不需要 QEMU），所以 amd64 与 arm64 两条构建流水线拿到的是**同一个判定**，不会出现「amd64 降级、arm64 不降级」导致同一个多架构 tag 里两个架构 CLI 版本不同。模块下载失败、编译失败（例如上游某个版本在 amd64 上编译不过）都会在这里暴露。探针失败时脚本自动把版本降一格重试一次（`v1.2.3` → `v1.2.2`），**只降一次**：`v1.2.2` 再装不上就直接报错退出，不会继续往下降。上游发出版本问题时（asuka 是 pre-1.0 的实验项目，出问题的概率不低）流水线还能照常产出镜像，而不是整条卡在 `go install`。merge 阶段不再重复探针，合并后以镜像里实际装上的版本写元数据、做冒烟断言。
 
 降级只减 patch、不跨 minor：`v1.2.0` 没有可回退的 `v1.1.x`，此时直接报错，请手动指定版本。
 
-> 真实案例：上游 `v0.1.1`（2026-11-14 发布）起新增 `internal/devtunnel`，其 `listen_unix.go` 引用了 `syscall.SO_REUSEPORT`——这个常量在 Go 的 `syscall` 包里**没有为 linux/amd64 定义**（arm64 有），所以 `go install` 在 linux/amd64 上直接编译失败（`undefined: syscall.SO_REUSEPORT`），arm64 却能通过。探针机制会自动把它降回 `v0.1.0`；上游 main 分支已改用 `golang.org/x/sys/unix`，等发新 tag 后探针会直接通过，无需改本仓库任何配置。
+> 真实案例：上游 `v0.1.1`（2026-11-14 发布）起新增 `internal/devtunnel`，其 `listen_unix.go` 引用了 `syscall.SO_REUSEPORT`——这个常量在 Go 的 `syscall` 包里**没有为 linux/amd64 定义**（arm64 有），所以 `go install` 在 linux/amd64 上直接编译失败（`undefined: syscall.SO_REUSEPORT`），arm64 却能通过。探针机制会自动把它降回 `v0.1.0`，且因为探针固定按 amd64 编译，arm64 也会一起钉在 `v0.1.0`，两个架构不会各装一个版本；上游 main 分支已改用 `golang.org/x/sys/unix`，等发新 tag 后探针会直接通过，无需改本仓库任何配置。
 
 **解析到的版本会写进元数据 `asuka_version`，但不占标签**——标签里的版本是 Go 版本，与基座同名标签一一对应。
 

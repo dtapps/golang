@@ -211,7 +211,7 @@ case "$version" in
       || die "version 只接受 1.27 / 1.27.3，收到：${version}"
     ;;
 esac
-# fnpack_version 留空 / latest：使用 Dockerfile 的默认值（当前 1.2.3），
+# fnpack_version 留空 / latest：使用 Dockerfile 的默认值（当前 1.3.4），
 # 因为上游 static2.fnnas.com 没有可查询 latest 的接口，暂时把它当作最新版本。
 case "$fnpack_version" in
   '' | latest) : ;;
