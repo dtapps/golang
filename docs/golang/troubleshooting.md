@@ -2,38 +2,38 @@
 
 ## 先定位是哪一步
 
-十条流水线各自输出：
+三条 pipeline 一组，每条变体都是 amd64 build → arm64 build → merge（合并清单 + 冒烟 + 提升标签 + 元数据）：
 
 ```text
 golang：解析基座 → 解析工具版本 → 登录 → buildx 自检 → 构建 golang
-       → 派生单平台标签 → 冒烟 golang → 提升标签 → 元数据
+       → 合并多架构清单 → 冒烟 golang → 提升标签 → 元数据
 
 fnpack：解析版本 → 登录 → buildx 自检 → 等待基础镜像 → 构建 fnpack
-       → 派生单平台标签 → 冒烟 fnpack → 提升标签 → 元数据
+       → 合并多架构清单 → 冒烟 fnpack → 提升标签 → 元数据
 
 wails3：解析版本（含 wails3 版本）→ 登录 → buildx 自检 → 等待基础镜像 → 构建 wails3
-       → 派生单平台标签 → 冒烟 wails3 → 提升标签 → 元数据
+       → 合并多架构清单 → 冒烟 wails3 → 提升标签 → 元数据
 
 wails2：解析版本（含 wails2 版本）→ 登录 → buildx 自检 → 等待基础镜像 → 构建 wails2
-       → 派生单平台标签 → 冒烟 wails2 → 提升标签 → 元数据
+       → 合并多架构清单 → 冒烟 wails2 → 提升标签 → 元数据
 
 fyne：解析版本（含 fyne 版本）→ 登录 → buildx 自检 → 等待基础镜像 → 构建 fyne
-     → 派生单平台标签 → 冒烟 fyne → 提升标签 → 元数据
+     → 合并多架构清单 → 冒烟 fyne → 提升标签 → 元数据
 
 mygo：解析版本（含 mygo 版本与 bun 版本）→ 登录 → buildx 自检 → 等待基础镜像 → 构建 mygo
-     → 派生单平台标签 → 冒烟 mygo → 提升标签 → 元数据
+     → 合并多架构清单 → 冒烟 mygo → 提升标签 → 元数据
 
 gio：解析版本（含 gogio CLI 版本与 gioui.org 库版本）→ 登录 → buildx 自检 → 等待基础镜像 → 构建 gio
-    → 派生单平台标签 → 冒烟 gio → 提升标签 → 元数据
+    → 合并多架构清单 → 冒烟 gio → 提升标签 → 元数据
 
 nsgo：解析版本（nsgo 版本）→ 登录 → buildx 自检 → 等待基础镜像 → 构建 nsgo
-     → 派生单平台标签 → 冒烟 nsgo → 提升标签 → 元数据
+     → 合并多架构清单 → 冒烟 nsgo → 提升标签 → 元数据
 
 viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基础镜像 → 构建 viva
-     → 派生单平台标签 → 冒烟 viva → 提升标签 → 元数据
+     → 合并多架构清单 → 冒烟 viva → 提升标签 → 元数据
 ```
 
-日志里最后一次出现的「构建 …」「等待 …」或「冒烟测试 …」就是失败点。变体作业失败时先确认对应版本的 golang 作业是否成功。
+日志里最后一次出现的「构建 …」「等待 …」或「冒烟测试 …」就是失败点。变体 pipeline 失败时，先确认对应版本的 golang 三条 pipeline 是否都成功（build 失败时 merge 会因等不到 `cnb:resolve` 而终止）。
 
 ## 常见症状
 
@@ -42,7 +42,7 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 原因：在 amd64 机器上构建 arm64，没有 QEMU/binfmt。
 
 - GitHub：确认矩阵里的 arm64 用的是 `ubuntu-26.04-arm` 原生 Runner，且 `ARCH=arm64`；不要在 amd64 Runner 上跨架构构建。
-- CNB：确认 `services: docker` 已启用；CNB 的 docker 服务自带多架构支持。
+- CNB：确认 arm64 pipeline 的 `runner.tags` 是 `cnb:arch:arm64:v8`、`env.ARCH` 是 `arm64`；不要在 `cnb:arch:amd64` 节点上跨架构构建。merge pipeline 只合并清单/跑 amd64 冒烟，不负责构建 arm64。
 
 ### `no space left on device`
 
@@ -81,19 +81,19 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 2. 解析到的版本没变：上游索引（Go proxy / npm / GitHub Release）还没同步，等下一次定时任务。
 3. 版本变了但层没重建：`CACHE=off` 跑一次全量重建；仍然不对就检查 `--build-arg` 是否真的传进了 Dockerfile。
 
-### 带缓存的构建失败 / 多出一个 `buildcache` 标签
+### 带缓存的构建失败 / 多出 `buildcache-amd64` / `buildcache-arm64` 标签
 
-- 缓存写到 `<镜像>:buildcache`（GitHub 侧是 `<镜像>:buildcache-amd64` / `buildcache-arm64`），仓库页面多出这些标签属正常现象。
+- 缓存按架构写到 `<镜像>:buildcache-amd64` / `buildcache-arm64`（CNB 与 GitHub 都是这套命名），仓库页面多出这些标签属正常现象。
 - 有的 registry 不接受 buildx 的缓存清单（未知 media type / 权限），而缓存导出发生在镜像推完之后，会表现为「构建成功但步骤失败」。脚本会自动去掉缓存重试一次，日志里会先出现「带缓存的构建失败」警告。
 - 想长期不用缓存：设 `CACHE=off`。
 
-### 派生标签报 `unexpected EOF`
+### 合并清单 / 提升标签报 `unexpected EOF`
 
 症状：`--push` 已经成功，紧接着出现
 
 ```text
 [internal] pushing ... copying sha256:... ... unexpected EOF
-错误: 派生 <版本>-linux-amd64 失败
+错误: 合并 <镜像>:<版本> 失败（Registry API PUT）
 ```
 
 之后的冒烟、`latest` / `<major.minor>` 提升都没执行。
@@ -102,8 +102,8 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 
 处置：
 
-- CNB 侧脚本改用 Registry V2 API：`registry_auth()` 复用 `docker login` 凭证换 Bearer token，`put_manifest()` 把源清单 `GET` 下来、原文 `PUT` 到新 tag。层 blob 本就在同一仓库，全程不触发复制，digest 不变；PUT 后校验 `Docker-Content-Digest`，不一致即失败。
-- 派生标签因此是单平台 manifest 原文（不再是包一层的 OCI index），`docker pull --platform` 行为不变。
+- CNB 侧脚本改用 Registry V2 API：`registry_auth()` 复用 `docker login` 凭证换 Bearer token。`put_manifest_body()` 把两个单架构 index 的 `manifests` 拼成多架构 index 原文 `PUT`；`put_manifest()` 把已有清单原文 `PUT` 到可变标签。层 blob 本就在同一仓库，全程不触发复制，digest 不变；PUT 后校验 `Docker-Content-Digest`，不一致即失败。
+- `<版本>-linux-{amd64,arm64}` 由两条 build 流水线各自直接推送，merge 阶段不再派生。
 - GitHub 侧的 GHCR 无此限制，保留 `create_tag_with_retry` 兜瞬时抖动；CNB 侧实现不同、标签结果一致，别把 CNB 侧改回 `imagetools create`。
 - 提升标签前读基座 digest 也加了 3 次重试 + 告警，避免读失败被当成「基座未对齐」静默跳过。
 - 排障：`docker buildx imagetools inspect <镜像>:<版本>` 与 `...:<版本>-linux-amd64`；PUT 失败时日志会打印源引用与 `Content-Type`。

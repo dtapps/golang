@@ -110,7 +110,7 @@ docker pull ghcr.io/dtapps/golang/mygo@sha256:<mygo_digest>
 - CNB：`.cnb/workflows/build-mygo.yml`，每天 07:05 由该文件内的 crontab 定时触发（基座 00:05、fnpack 03:05、wails3 04:05、fyne 06:05 之后）；也可用「打包 Golang + mygo 镜像（多架构）」按钮手动触发，可填 `version` / `mygo_version` / `bun_version`。
 - GitHub：`.github/workflows/build-mygo.yml`，每天 07:05 UTC 定时触发（基座 00:05 UTC、fnpack 03:05 UTC、wails3 04:05 UTC、fyne 06:05 UTC 之后）；手动触发同样可填 `version` / `mygo_version` / `bun_version`。
 
-脚本先等 `golang:<go 版本>` 就绪（最多 20 × 15 秒，等不到直接失败），再从它构建、派生单平台标签、跑冒烟、提升移动标签。冒烟断言：
+脚本先等 `golang:<go 版本>` 就绪（最多 20 × 15 秒，等不到直接失败），再从它构建单架构；merge pipeline 合并多架构清单、跑冒烟、提升移动标签。冒烟断言：
 
 - `go version` 与基座一致；`go` / `node` / `npm` / `pnpm` / `bun` / `sqlc` / `golangci-lint` / `zip` / `unzip` / `pkg-config` / `Xvfb` 都在
 - `pkg-config --exists` 对 `gtk+-3.0` / `webkit2gtk-4.1` / `gl` / `x11` / `xrandr` / `xcursor` / `xinerama` / `xi` / `xxf86vm` / `wayland-client` / `xkbcommon` 全部成立

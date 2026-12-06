@@ -55,6 +55,22 @@ ASUKA_IMAGE="${IMAGE}/asuka"                                       # golang/asuk
 
 所以文档里出现的 `docker.cnb.cool/dtapp/golang` 只是**本仓库当前的实际值**，不是脚本里写死的常量。fork 或改名后自动跟着变。
 
+## 构建方式：原生双架构 + 合并
+
+每个镜像都拆成三条并行 pipeline（同一事件触发，定义在各自的 `build-*.yml`）：
+
+| pipeline             | Runner              | 做什么                                                                                         |
+|----------------------|---------------------|------------------------------------------------------------------------------------------------|
+| `build-<变体>-amd64` | `cnb:arch:amd64`    | `STAGE=build ARCH=amd64`：原生构建、推 `<版本>-linux-amd64`，成功后 `cnb:resolve`              |
+| `build-<变体>-arm64` | `cnb:arch:arm64:v8` | `STAGE=build ARCH=arm64`：原生构建、推 `<版本>-linux-arm64`，成功后 `cnb:resolve`              |
+| `build-<变体>-merge` | `cnb:arch:amd64`    | `cnb:await` 两个架构 → `STAGE=merge`：合并 OCI index、冒烟、提升可变标签、写元数据、发构建评论 |
+
+- 不用 QEMU 跨架构：arm64 在原生 `cnb:arch:arm64:v8` 节点上构建，和 GitHub 侧的原生矩阵一致。
+- `cnb:resolve` / `cnb:await` 是 CNB 内置任务，只能在同一事件触发的 pipeline 之间配对；一个 key 只能 resolve 一次，所以两个架构各用一个 key（`build-<变体>-amd64` / `build-<变体>-arm64`）。
+- 任一架构构建失败时它不会执行 `cnb:resolve`，merge 侧会被死锁检测终止，不会把不完整的多架构清单当成功发出去。
+- 合并沿用 Registry API 直接 PUT index（CNB 制品库不支持 `imagetools create` 的 blob 复制）：把两个单架构 index 的 `manifests` 原样拼起来，层 blob 不动。
+- 层缓存按架构分开：`<镜像>:buildcache-amd64` / `<镜像>:buildcache-arm64`，两个原生 Runner 各一份。
+
 ## 触发矩阵
 
 | 事件                                                                             | 定义位置                                                            | 产物                                                                                   |
@@ -126,11 +142,20 @@ asuka 按钮同样要求对应版本的基础镜像已经推送；`asuka_version
 ```yaml
 imports:
   - https://cnb.cool/dtapp/envs/-/blob/main/docker.yml
+env:
+  STAGE: build # build 侧单架构；merge 侧写 merge
+  ARCH: amd64 # 只在 STAGE=build 时传
 stages:
-  - name: 构建并推送多架构镜像
+  - name: 构建并推送 amd64 镜像
     script: |
       source .cnb/scripts/build-golang.sh
+  - name: 通知合并流水线（amd64 就绪）
+    type: cnb:resolve
+    options:
+      key: build-golang-amd64
 ```
+
+- `STAGE` / `ARCH` 由 pipeline 的 `env` 传入；脚本据此决定「原生构建单架构并推 `<版本>-linux-<arch>`」还是「合并清单并发布」。
 
 - 远程 import 是可变引用：`main` 一改 CI 行为就变，PR 里看不到，也无法审计。TODO 收敛到 `.cnb/envs/` 或钉 commit。
 - **不要把构建脚本放进 imports**：imports 会对被引入文件做变量处理，脚本里的 `${...}` 会被改写成带引号的字面量。脚本自带自检探针，被改写时立刻报错。
@@ -194,13 +219,14 @@ CNB 侧 APT / npm 使用腾讯云镜像，Go module 走「腾讯 → goproxy.cn 
 CNB 文档里的**节点文件缓存**（`docker.volumes` + `copy-on-write`）缓存的是流水线容器自己的目录。本仓库的 apt 与 `go install` 都发生在 `services: docker` 的 buildkit 里，挂不进去，所以用的是 **buildx 层缓存**（`--cache-to type=registry`），跨节点共享：
 
 ```sh
---cache-from type=registry,ref=<镜像>:buildcache
---cache-to   type=registry,ref=<镜像>:buildcache,mode=min
+--cache-from type=registry,ref=<镜像>:buildcache-<arch>
+--cache-to   type=registry,ref=<镜像>:buildcache-<arch>,mode=min
 ```
 
 层缓存要生效，前提是 build-arg 的值跟着版本走，所以脚本会先在基础镜像里把 `latest` 解析成具体版本号再传入——否则缓存键永远是 `latest`，层会一直命中旧产物。细节见 [golang/build.md](golang/build.md#缓存)。
 
-- 缓存清单是普通镜像 manifest，仓库页面会多一个 `buildcache` 标签，属正常现象。
+- 缓存按架构分开（`buildcache-amd64` / `buildcache-arm64`）：两个原生 Runner 并行构建，不能共用同一份缓存清单。
+- 缓存清单是普通镜像 manifest，仓库页面会多出这两个标签，属正常现象。
 - `CACHE=off` 关闭缓存并强制全量重建。
 - 缓存导出失败（registry 不支持该 manifest）会自动去掉缓存重试一次。
 
@@ -238,5 +264,5 @@ CNB 文档里的**节点文件缓存**（`docker.volumes` + `copy-on-write`）�
 
 只改平台胶水时各改各的：
 
-- CNB：`CNB_*` 变量、`imports`、`##[set-output]`、annotation 插件
+- CNB：`CNB_*` 变量、`imports`、`##[set-output]`、annotation 插件、`cnb:resolve` / `cnb:await` 三条 pipeline 的编排
 - GitHub：Actions 上下文、原生 amd64/arm64 Runner 矩阵、buildx 初始化、Step Summary、artifact

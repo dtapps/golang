@@ -138,7 +138,7 @@ GUI 需要显示环境：容器里没有显示器时用镜像自带的 `Xvfb`（
 - CNB：`.cnb/workflows/build-viva.yml`，每天 10:05 由该文件内的 crontab 定时触发，排在 nsgo（09:05）之后 1 小时；距基座已过十小时，脚本按常规等基座 5 分钟。也可用「打包 Golang + viva 镜像（多架构）」按钮手动触发，可填 `version` / `viva_version`。
 - GitHub：`.github/workflows/build-viva.yml`，每天 10:05 UTC 定时触发，排在 build-nsgo（09:05 UTC）之后 1 小时；手动触发同样可填 `version` / `viva_version`。
 
-脚本先等 `golang:<go 版本>` 就绪（最多 20 × 15 秒，即 5 分钟），再从它构建、派生单平台标签、跑冒烟、提升移动标签。冒烟断言：
+脚本先等 `golang:<go 版本>` 就绪（最多 20 × 15 秒，即 5 分钟），再从它构建单架构；merge pipeline 合并多架构清单、跑冒烟、提升移动标签。冒烟断言：
 
 - `go version` 与基座一致；`go` / `node` / `npm` / `pnpm` / `sqlc` / `golangci-lint` / `zip` / `unzip` / `pkg-config` / `gcc` / `Xvfb` / `viva` 都在
 - 上面那 19 个 `.pc` 逐个 `pkg-config --exists` 都成立

@@ -162,7 +162,10 @@ docker buildx build \
   --push .   # 多架构只能推 registry 或 --load 单平台
 ```
 
-arm64 在 amd64 机器上依赖 QEMU/binfmt；CNB 的 docker 服务自带多架构支持。GitHub 侧不用 QEMU：`build` 作业在 `ubuntu-26.04`（amd64）与 `ubuntu-26.04-arm`（arm64）两个原生 Runner 上各构建一个架构（`STAGE=build`，推 `<版本>-linux-<arch>`），`merge` 作业再用 `docker buildx imagetools create` 合并成多架构清单。
+arm64 在 amd64 机器上依赖 QEMU/binfmt。本仓库两边都不用 QEMU，各自用原生 Runner 各构建一个架构：
+
+- GitHub：`build` 作业在 `ubuntu-26.04`（amd64）与 `ubuntu-26.04-arm`（arm64）两个原生 Runner 上各构建一个架构（`STAGE=build`，推 `<版本>-linux-<arch>`），`merge` 作业再用 `docker buildx imagetools create` 合并成多架构清单。
+- CNB：三条并行 pipeline —— `cnb:arch:amd64` 与 `cnb:arch:arm64:v8` 各自 `STAGE=build` 构建单架构并推 `<版本>-linux-<arch>`，`cnb:arch:amd64` 上的 `STAGE=merge` 用 `cnb:await` 等两个架构完成后，把两个单架构 index 的 `manifests` 拼成多架构 index（Registry API 直接 PUT，CNB 制品库不支持 `imagetools create`）。
 
 ## CI 构建流程
 
@@ -174,20 +177,22 @@ arm64 在 amd64 机器上依赖 QEMU/binfmt；CNB 的 docker 服务自带多架�
 2. 起一次性容器执行 `go version`，得到实际版本（如 `1.27.3`）。
 3. 读取上游 `golang:<版本>-<代号>` 的 index digest。
 4. 再起一次性容器解析工具版本：Go 工具（含 Hugo）走 `go list -m`（模块路径见脚本里的 `GO_TOOL_MODULES`），UPX / Node.js 走各自的上游索引，pnpm 与 edgeone / wrangler / esa-cli 走 npm registry，得到 `v1.31.1` 这种具体版本号。**按来源逐个解析**：某一项失败只跳过它自己（回退 `latest` 并打警告），不会让整段解析崩掉——否则所有工具会一起退化成 `latest`，层缓存键永远不变、工具再也升不上去。解析脚本以 base64 随 `sh -c` 传给容器（不走 `sh -s` 的 stdin）：CNB 上 `docker run -i ... sh -s <<EOF` 可能拿到空 stdin，`sh` 读到空脚本静默退出 0，同样表现为「全部 latest」。解析结果为空时脚本会单独告警。
-5. 构建并推送 `golang:<go 版本>`，工具版本以 `--build-arg` 传入（CNB 一次多架构构建；GitHub 拆成 `STAGE=build` 两个架构并行 + `STAGE=merge` 合并）。
-6. 派生 `<go 版本>-linux-{amd64,arm64}`。
+5. `STAGE=build` 构建并推送单架构 `<go 版本>-linux-<arch>`，工具版本以 `--build-arg` 传入（CNB 与 GitHub 都是原生 amd64 / arm64 各构建一个架构）。
+6. `STAGE=merge` 合并成多架构 `<go 版本>`（CNB 走 Registry API PUT index，GitHub 走 `imagetools create`）。
 7. amd64 冒烟（工具链齐全、版本命令可执行、fnpack 不存在；顺带用 `dpkg-query` 取 `wixl` 版本带回来）。
 8. 校验 OCI `version` 标签。
 9. 提升 `<major.minor>` 与 `latest`。
 10. 写 golang 元数据：`tools` 一行汇总各工具版本，另外每个工具再落一个扁平 key（`golangci_lint_version` 等），apt 装的系统包版本汇总成 `apt_versions`（清单取自 Dockerfile、版本取自镜像内 `dpkg`）。工具版本取**镜像里实际装上的**（冒烟容器里 `go version -m` / `node -v` 等），不是解析出的目标版本，见 [images-and-tags.md](images-and-tags.md#元数据)。
+
+> `<版本>-linux-{amd64,arm64}` 由两条 build 流水线各自直接推送，merge 阶段不再派生。
 
 fnpack 镜像（`.cnb/scripts/build-fnpack.sh` / `.github/scripts/build-fnpack.sh`）：
 
 1. 从同一份 Dockerfile.golang 解析 `GO_VERSION` / `DEBIAN_VERSION`，得到同一个 `<go 版本>` 标签（两侧解析的是同一个上游浮动引用 `golang:1-trixie`；若上游恰好在两条流水线之间发了新版，fnpack 会因找不到对应标签而安全失败，次日自动对齐）。
 2. 等 `golang:<go 版本>` 在 registry 出现（两侧都靠错开的定时任务保证）。
 3. 读取基础镜像的 index digest。
-4. 构建并推送 `golang/fnpack:<go 版本>`（`GOLANG_IMAGE` 指向基础镜像标签）。
-5. 派生 fnpack 的单平台标签。
+4. 两条原生 build pipeline 各构建并推送 `golang/fnpack:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签）。
+5. merge 把两个单架构 index 合并成多架构 `golang/fnpack:<go 版本>`。
 6. amd64 冒烟（fnpack 存在且可执行、工具链继承成功）。
 7. 校验 OCI `version` 标签。
 8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 fnpack 的对应标签。
@@ -198,22 +203,22 @@ wails3 镜像（`.cnb/scripts/build-wails3.sh` / `.github/scripts/build-wails3.s
 1. 解析同一个 `<go 版本>` 标签。
 2. 确定 `WAILS3_VERSION`：输入优先；留空时先用 `go list -m github.com/wailsapp/wails/v3@latest` 解析最新稳定 tag（走基座 Dockerfile 的 `GOPROXY`），解析不到才回退 `latest` 交给 `go install`。
 3. 等 `golang:<go 版本>` 在 registry 出现，并读取它的 index digest。
-4. 构建并推送 `golang/wails3:<go 版本>`（`GOLANG_IMAGE` 指向基础镜像标签，`WAILS3_VERSION` 以 `--build-arg` 传入）。
-5. 派生 wails3 的单平台标签。
+4. 两条原生 build pipeline 各构建并推送 `golang/wails3:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`WAILS3_VERSION` 以 `--build-arg` 传入）。
+5. merge 把两个单架构 index 合并成多架构 `golang/wails3:<go 版本>`。
 6. amd64 冒烟（见下）。
 7. 校验 OCI `version` 标签。
 8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 wails3 的对应标签。
 9. 写 wails3 元数据（含 `wails3_version`）。
 
-wails2 镜像（`.cnb/scripts/build-wails2.sh` / `.github/scripts/build-wails2.sh`）与 wails3 同构：解析 `WAILS2_VERSION`（`go list -m github.com/wailsapp/wails/v2@latest`）→ 等基座 → 构建推送 `golang/wails2:<go 版本>` → 派生单平台标签 → 冒烟 → 受基座约束地提升移动标签 → 写元数据。
+wails2 镜像（`.cnb/scripts/build-wails2.sh` / `.github/scripts/build-wails2.sh`）与 wails3 同构：解析 `WAILS2_VERSION`（`go list -m github.com/wailsapp/wails/v2@latest`）→ 等基座 → 原生构建并推 `golang/wails2:<go 版本>-linux-<arch>` → 合并多架构清单 → 冒烟 → 受基座约束地提升移动标签 → 写元数据。
 
 fyne 镜像（`.cnb/scripts/build-fyne.sh` / `.github/scripts/build-fyne.sh`）同样与 wails3 同构：
 
 1. 解析同一个 `<go 版本>` 标签。
 2. 确定 `FYNE_VERSION`：输入优先；留空时先用 `go list -m fyne.io/tools@latest` 解析最新稳定 tag（走基座 Dockerfile 的 `GOPROXY`），解析不到才回退 `latest` 交给 `go install`。
 3. 等 `golang:<go 版本>` 在 registry 出现，并读取它的 index digest。
-4. 构建并推送 `golang/fyne:<go 版本>`（`GOLANG_IMAGE` 指向基础镜像标签，`FYNE_VERSION` 以 `--build-arg` 传入）。
-5. 派生 fyne 的单平台标签。
+4. 两条原生 build pipeline 各构建并推送 `golang/fyne:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`FYNE_VERSION` 以 `--build-arg` 传入）。
+5. merge 把两个单架构 index 合并成多架构 `golang/fyne:<go 版本>`。
 6. amd64 冒烟（见下）。
 7. 校验 OCI `version` 标签。
 8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 fyne 的对应标签。
@@ -224,8 +229,8 @@ mygo 镜像（`.cnb/scripts/build-mygo.sh` / `.github/scripts/build-mygo.sh`）�
 1. 解析同一个 `<go 版本>` 标签。
 2. 确定 `MYGO_VERSION` 与 `BUN_VERSION`：输入优先；留空时先用 `go list -m github.com/egoist/mygo@latest` 解析 mygo 最新稳定 tag、用 `npm view bun version` 解析 bun 最新稳定版（都走基座镜像的 GOPROXY / npm 源），解析不到才各自回退 `latest`。
 3. 等 `golang:<go 版本>` 在 registry 出现，并读取它的 index digest。
-4. 构建并推送 `golang/mygo:<go 版本>`（`GOLANG_IMAGE` 指向基础镜像标签，`MYGO_VERSION` / `BUN_VERSION` 以 `--build-arg` 传入）。
-5. 派生 mygo 的单平台标签。
+4. 两条原生 build pipeline 各构建并推送 `golang/mygo:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`MYGO_VERSION` / `BUN_VERSION` 以 `--build-arg` 传入）。
+5. merge 把两个单架构 index 合并成多架构 `golang/mygo:<go 版本>`。
 6. amd64 冒烟（见下）。
 7. 校验 OCI `version` 标签。
 8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 mygo 的对应标签。
@@ -236,8 +241,8 @@ gio 镜像（`.cnb/scripts/build-gio.sh` / `.github/scripts/build-gio.sh`）与 
 1. 解析同一个 `<go 版本>` 标签。
 2. 确定 `GIO_VERSION`：输入优先；留空时先用 `go list -m gioui.org/cmd@latest` 解析 gogio CLI 最新稳定 tag（走基座镜像的 GOPROXY），解析不到才回退 `latest`。
 3. 等 `golang:<go 版本>` 在 registry 出现，并读取它的 index digest。
-4. 构建并推送 `golang/gio:<go 版本>`（`GOLANG_IMAGE` 指向基础镜像标签，`GIO_VERSION` 以 `--build-arg` 传入）。
-5. 派生 gio 的单平台标签。
+4. 两条原生 build pipeline 各构建并推送 `golang/gio:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`GIO_VERSION` 以 `--build-arg` 传入）。
+5. merge 把两个单架构 index 合并成多架构 `golang/gio:<go 版本>`。
 6. amd64 冒烟（见下）。
 7. 校验 OCI `version` 标签。
 8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 gio 的对应标签。
@@ -248,8 +253,8 @@ nsgo 镜像（`.cnb/scripts/build-nsgo.sh` / `.github/scripts/build-nsgo.sh`）�
 1. 解析同一个 `<go 版本>` 标签。
 2. 确定 `NSGO_VERSION`：输入优先；留空时先用 `go list -m github.com/nsgo-dev/nsgo@latest` 解析最新版本（走基座镜像的 GOPROXY；上游无 tag，得到的是伪版本），解析不到才回退 `latest`。
 3. 等 `golang:<go 版本>` 在 registry 出现，并读取它的 index digest。
-4. 构建并推送 `golang/nsgo:<go 版本>`（`GOLANG_IMAGE` 指向基础镜像标签，`NSGO_VERSION` 以 `--build-arg` 传入）。
-5. 派生 nsgo 的单平台标签。
+4. 两条原生 build pipeline 各构建并推送 `golang/nsgo:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`NSGO_VERSION` 以 `--build-arg` 传入）。
+5. merge 把两个单架构 index 合并成多架构 `golang/nsgo:<go 版本>`。
 6. amd64 冒烟（见下）。
 7. 校验 OCI `version` 标签。
 8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 nsgo 的对应标签。
@@ -260,8 +265,8 @@ viva 镜像（`.cnb/scripts/build-viva.sh` / `.github/scripts/build-viva.sh`）�
 1. 解析同一个 `<go 版本>` 标签。
 2. 确定 `VIVA_VERSION`：输入优先；留空时先用 `go list -m github.com/vivaui/viva@latest` 解析最新稳定 tag（走基座镜像的 GOPROXY），解析不到才回退 `latest`。
 3. 等 `golang:<go 版本>` 在 registry 出现，并读取它的 index digest（最多等 5 分钟）。
-4. 构建并推送 `golang/viva:<go 版本>`（`GOLANG_IMAGE` 指向基础镜像标签，`VIVA_VERSION` 以 `--build-arg` 传入）。
-5. 派生 viva 的单平台标签。
+4. 两条原生 build pipeline 各构建并推送 `golang/viva:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`VIVA_VERSION` 以 `--build-arg` 传入）。
+5. merge 把两个单架构 index 合并成多架构 `golang/viva:<go 版本>`。
 6. amd64 冒烟（见下）。
 7. 校验 OCI `version` 标签。
 8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 viva 的对应标签。
@@ -350,7 +355,7 @@ viva 镜像：
 
 ### 缓存
 
-两侧都启用 **buildx 层缓存**，`mode=min`：CNB 写到 `<镜像>:buildcache`；GitHub 的 `build` 作业按架构写到 `<镜像>:buildcache-amd64` / `buildcache-arm64`。单阶段构建，每一层都在最终镜像里，min 已覆盖整条链，而且不会产生没人引用的孤儿 blob。
+两侧都启用 **buildx 层缓存**，`mode=min`，且都按架构分开写：CNB 写到 `<镜像>:buildcache-amd64` / `buildcache-arm64`，GitHub 的 `build` 作业同样写到 `<镜像>:buildcache-<arch>`。单阶段构建，每一层都在最终镜像里，min 已覆盖整条链，而且不会产生没人引用的孤儿 blob。
 
 工作方式：
 

@@ -38,13 +38,13 @@ fork 或改名后自动跟着变，不需要改脚本。
 
 十个镜像使用同一组标签，标签里的版本是**解析出来的实际 Go 版本**（不是 Dockerfile 里写的引用）。fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 自身的 CLI 版本不占标签，只记录在元数据里（mygo 镜像里的 `bun` 版本同样只记在 `bun_version`；gio 的 `gogio` 版本记在 `gio_version`，nsgo 无 tag 时记伪版本到 `nsgo_version`）。
 
-| 标签                       | 含义                                    | 是否移动 |
-|----------------------------|-----------------------------------------|----------|
-| `<go 版本>`，如 `1.27.3`   | 本次构建的 Go 版本，构建阶段直接推送    | 同名覆盖 |
-| `<major.minor>`，如 `1.27` | 该 minor 的最新一次成功构建             | 移动     |
-| `latest`                   | 最近一次成功构建                        | 移动     |
-| `<go 版本>-linux-amd64`    | 从同一份 manifest list 派生的单平台标签 | 同名覆盖 |
-| `<go 版本>-linux-arm64`    | 同上                                    | 同名覆盖 |
+| 标签                       | 含义                                             | 是否移动 |
+|----------------------------|--------------------------------------------------|----------|
+| `<go 版本>`，如 `1.27.3`   | 本次构建的 Go 版本，构建阶段直接推送             | 同名覆盖 |
+| `<major.minor>`，如 `1.27` | 该 minor 的最新一次成功构建                      | 移动     |
+| `latest`                   | 最近一次成功构建                                 | 移动     |
+| `<go 版本>-linux-amd64`    | amd64 build 流水线原生构建后直接推送的单架构标签 | 同名覆盖 |
+| `<go 版本>-linux-arm64`    | arm64 build 流水线原生构建后直接推送的单架构标签 | 同名覆盖 |
 
 示例：
 
@@ -85,10 +85,10 @@ ghcr.io/dtapps/golang/viva:1.27.3-linux-arm64
 
 ## 发布顺序
 
-十个镜像由十条流水线分别发布：
+十个镜像各由一组（amd64 build / arm64 build / merge）流水线分别发布：
 
-1. golang：构建并推送 `golang:<go 版本>` → 派生单平台标签 → 冒烟 → 提升 `golang:<major.minor>` / `golang:latest`。
-2. fnpack：等 `golang:<go 版本>` 存在 → 从它构建并推送 `golang/fnpack:<go 版本>` → 派生单平台标签 → 冒烟 → 提升 fnpack 的移动标签。
+1. golang：amd64 / arm64 两条原生流水线各推 `golang:<go 版本>-linux-<arch>` → merge 合并成 `golang:<go 版本>` → 冒烟 → 提升 `golang:<major.minor>` / `golang:latest`。
+2. fnpack：等 `golang:<go 版本>` 存在 → 从它原生构建并推 `golang/fnpack:<go 版本>-linux-<arch>` → merge 合并成 `golang/fnpack:<go 版本>` → 冒烟 → 提升 fnpack 的移动标签。
 3. wails3：同上，但产物是 `golang/wails3:<go 版本>`（多装 GTK4/WebKitGTK 与 wails3 CLI）。
 4. wails2：同上，但产物是 `golang/wails2:<go 版本>`（多装 GTK3/WebKit2GTK 4.1 与 wails CLI）。
 5. fyne：同上，但产物是 `golang/fyne:<go 版本>`（多装 OpenGL/X11/Wayland 开发包与 fyne CLI）。

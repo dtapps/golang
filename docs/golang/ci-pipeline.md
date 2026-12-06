@@ -111,20 +111,23 @@ imports:
 
 ## 构建阶段
 
-CNB 的 `build-golang` 作业：
+CNB 的每个变体都是三条并行 pipeline（`build-<变体>-amd64` / `build-<变体>-arm64` / `build-<变体>-merge`），由同一事件触发。结构见 [cnb.md](../cnb.md#构建方式原生双架构--合并)。
 
-1. `source .cnb/scripts/build-golang.sh`：构建、派生、冒烟、提升标签、写 `.cnb/annotation.json`。
-2. `cnbcool/annotations` 插件把元数据写成 commit annotation。
+CNB 的 `build-golang` 流水线：
 
-CNB 的 `build-fnpack` 作业：
+1. 两条 build pipeline 分别跑在 `cnb:arch:amd64` / `cnb:arch:arm64:v8` 原生 Runner 上，`STAGE=build ARCH=<arch>`：`source .cnb/scripts/build-golang.sh` 只构建并推送 `<go 版本>-linux-<arch>`，成功后 `cnb:resolve`。
+2. merge pipeline 先 `cnb:await` 两个架构，再 `STAGE=merge`：合并多架构清单、冒烟、提升标签、写 `.cnb/annotation.json`。
+3. `cnbcool/annotations` 插件把元数据写成 commit annotation。
 
-1. 登录并等待 `<registry>/<repo>:<go 版本>` 存在。
-2. `source .cnb/scripts/build-fnpack.sh`：`FROM` 基础镜像构建、派生、冒烟、提升 fnpack 标签、写 `.cnb/annotation-fnpack.json`。
+CNB 的 `build-fnpack` 流水线：
+
+1. 两条 build pipeline 先登录并等待 `<registry>/<repo>:<go 版本>` 存在，再 `FROM` 基础镜像构建单架构、推 `<版本>-linux-<arch>`。
+2. merge pipeline 合并清单、冒烟、提升 fnpack 标签、写 `.cnb/annotation-fnpack.json`。
 3. 同样由 `cnbcool/annotations` 写入 commit annotation。
 
-CNB 的 `build-wails3` 作业同样三步，只是脚本换成 `build-wails3.sh`、元数据换成 `.cnb/annotation-wails3.json`；脚本会先把 `wails3_version` 解析成具体 tag（`go list -m github.com/wailsapp/wails/v3@latest`，走基座 Dockerfile 里的 GOPROXY），再 `--build-arg` 传给 Dockerfile。
+CNB 的 `build-wails3` 流水线结构同上，只是脚本换成 `build-wails3.sh`、元数据换成 `.cnb/annotation-wails3.json`；脚本会先把 `wails3_version` 解析成具体 tag（`go list -m github.com/wailsapp/wails/v3@latest`，走基座 Dockerfile 里的 GOPROXY），再 `--build-arg` 传给 Dockerfile。
 
-CNB 的 `build-wails2` 与 `build-fyne` 作业结构同上，脚本与元数据分别换成 `build-wails2.sh` / `annotation-wails2.json` 与 `build-fyne.sh` / `annotation-fyne.json`；fyne 侧解析的是 `fyne.io/tools@latest`。CNB 的 `build-mygo` 作业结构相同，脚本与元数据换成 `build-mygo.sh` / `annotation-mygo.json`，脚本会解析 `github.com/egoist/mygo@latest` 与 npm 上的 `bun` 最新稳定版两个版本。CNB 的 `build-gio` 作业结构相同，脚本与元数据换成 `build-gio.sh` / `annotation-gio.json`，脚本会解析 `gioui.org/cmd@latest`（gogio CLI）。CNB 的 `build-nsgo` 作业结构相同，脚本与元数据换成 `build-nsgo.sh` / `annotation-nsgo.json`，脚本会解析 `github.com/nsgo-dev/nsgo@latest`（上游无 tag，得到伪版本）。CNB 的 `build-viva` 作业结构相同，脚本与元数据换成 `build-viva.sh` / `annotation-viva.json`，脚本会解析 `github.com/vivaui/viva@latest`；它排在 nsgo 之后 1 小时，按常规等基座 5 分钟。
+CNB 的 `build-wails2` 与 `build-fyne` 流水线结构同上，脚本与元数据分别换成 `build-wails2.sh` / `annotation-wails2.json` 与 `build-fyne.sh` / `annotation-fyne.json`；fyne 侧解析的是 `fyne.io/tools@latest`。CNB 的 `build-mygo` 流水线结构相同，脚本与元数据换成 `build-mygo.sh` / `annotation-mygo.json`，脚本会解析 `github.com/egoist/mygo@latest` 与 npm 上的 `bun` 最新稳定版两个版本。CNB 的 `build-gio` 流水线结构相同，脚本与元数据换成 `build-gio.sh` / `annotation-gio.json`，脚本会解析 `gioui.org/cmd@latest`（gogio CLI）。CNB 的 `build-nsgo` 流水线结构相同，脚本与元数据换成 `build-nsgo.sh` / `annotation-nsgo.json`，脚本会解析 `github.com/nsgo-dev/nsgo@latest`（上游无 tag，得到伪版本）。CNB 的 `build-viva` 流水线结构相同，脚本与元数据换成 `build-viva.sh` / `annotation-viva.json`，脚本会解析 `github.com/vivaui/viva@latest`；它排在 nsgo 之后 1 小时，按常规等基座 5 分钟。
 
 GitHub 的十个 workflow 都是两段：`build` 作业跑在原生矩阵 `amd64`（ubuntu-26.04）/ `arm64`（ubuntu-26.04-arm）上，`prepare.sh` → buildx → `source .github/scripts/build-*.sh`（`STAGE=build`），只推 `<go 版本>-linux-<arch>`；`merge` 作业（`needs: build`，ubuntu-26.04）再跑 `STAGE=merge` 合并清单、冒烟、提升标签，写 Step Summary + artifact（`golang-annotation` / `fnpack-annotation` / `wails3-annotation` / `wails2-annotation` / `fyne-annotation` / `mygo-annotation` / `gio-annotation` / `nsgo-annotation` / `viva-annotation` / `asuka-annotation`）。
 
@@ -133,9 +136,9 @@ GitHub 的十个 workflow 都是两段：`build` 作业跑在原生矩阵 `amd64
 golang 流水线：
 
 ```text
-构建 golang:<版本>（push）
-派生 golang:<版本>-linux-{amd64,arm64}
-冒烟 golang
+amd64 / arm64 两条原生流水线各构建 golang:<版本>-linux-<arch>
+merge 等两者就绪：合并成 golang:<版本>（多架构 index）
+冒烟 golang（amd64）
 校验 OCI version 标签
 提升 golang:<major.minor> 与 golang:latest
 写元数据
@@ -144,16 +147,15 @@ golang 流水线：
 fnpack 流水线：
 
 ```text
-等待 golang:<版本> 存在
-构建 golang/fnpack:<版本>（push，FROM golang:<版本>）
-派生 golang/fnpack:<版本>-linux-{amd64,arm64}
-冒烟 fnpack
+amd64 / arm64 两条原生流水线各构建 golang/fnpack:<版本>-linux-<arch>（FROM golang:<版本>）
+merge 等两者就绪：合并成 golang/fnpack:<版本>
+冒烟 fnpack（amd64）
 校验 OCI version 标签
 只有 golang:<tag> 也指向本次 <版本> 时，才提升 fnpack:<tag>
 写元数据
 ```
 
-wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 流水线与 fnpack 同构（等待基座 → 构建 → 派生 → 冒烟 → 受基座约束地提升移动标签 → 写元数据）。各变体的冒烟断言在 fnpack 的基础上叠加：
+wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 流水线与 fnpack 同构（等待基座 → 原生构建 → 合并 → 冒烟 → 受基座约束地提升移动标签 → 写元数据）。冒烟在 merge 阶段跑 amd64，CLI 版本以镜像里实际装上的为准（手工钉了 `<变体>_version` 时仍按入参校验）。各变体的冒烟断言在 fnpack 的基础上叠加：
 
 - wails3：`pkg-config --exists gtk4` / `webkitgtk-6.0`，并用 `go version -m` 校验二进制里的 `github.com/wailsapp/wails/v3` 模块版本等于目标版本。
 - wails2：`pkg-config --exists gtk+-3.0` / `webkit2gtk-4.1`，校验 `github.com/wailsapp/wails/v2` 模块版本。

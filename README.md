@@ -196,7 +196,7 @@ GitHub 的 Dockerfile 直连官方源（Go / APT / npm / 下载源都不设镜�
 ## 约定
 
 - 提交前跑 `make format`（yamlfmt / markdownfmt / shfmt / dockerfmt）与 `make lint-shell`；范围包含 `.cnb/` 与 `.github/` 两侧的脚本、Dockerfile 与 workflow。
-- CI 启用 buildx 层缓存（`<镜像>:buildcache`）：工具版本在构建前解析成具体版本号，上游没发新版时构建只拉基座、跑冒烟。需要一次干净的全量重建时设 `CACHE=off`，见 [docs/golang/build.md](docs/golang/build.md#缓存)。
+- CI 启用 buildx 层缓存（按架构 `<镜像>:buildcache-<arch>`）：工具版本在构建前解析成具体版本号，上游没发新版时构建只拉基座、跑冒烟。需要一次干净的全量重建时设 `CACHE=off`，见 [docs/golang/build.md](docs/golang/build.md#缓存)。
 - 标签是对外契约：`<go 版本>` / `<major.minor>` / `latest`，外加 `<go 版本>-linux-{amd64,arm64}`。标签每天可能被同名覆盖，固定产物请用元数据里的 digest。
 - fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 镜像永远基于同版本的 golang 基础镜像构建；基础镜像的 `latest` / `<minor>` 没跟上时，各变体都不会单独提升这两个标签。
 - 变体 CLI 的版本跟随上游最新：wails3 的 `WAILS3_VERSION`、wails2 的 `WAILS2_VERSION`、fyne 的 `FYNE_VERSION`、mygo 的 `MYGO_VERSION`、gio 的 `GIO_VERSION`、nsgo 的 `NSGO_VERSION`、viva 的 `VIVA_VERSION` 与 asuka 的 `ASUKA_VERSION` 默认都是 `latest`，CI 构建前用 `go list -m` 解析成具体版本再传进 `--build-arg`（层缓存才跟得上版本；nsgo 上游无 tag，解析结果是伪版本）；mygo 镜像里的 `bun` 走 `BUN_VERSION`，构建前用 `npm view bun version` 解析；fnpack 上游没有 latest 接口，`FNPACK_VERSION` 是具体版本号（当前 `1.3.4`）。实际安装的版本记录在元数据 `fnpack_version` / `wails3_version` / `wails2_version` / `fyne_version` / `mygo_version` / `bun_version` / `gio_version` / `nsgo_version` / `viva_version` / `asuka_version`，不占标签。

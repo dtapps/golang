@@ -1,7 +1,11 @@
 #!/bin/sh
 # ===================================================================
-# CNB 专用（build-viva 流水线）：多架构（linux/amd64 + linux/arm64）
-# 构建并推送 viva 镜像：
+# CNB 专用（build-viva 流水线）：两阶段构建 viva 镜像
+#
+#   STAGE=build  → 在原生 Runner（cnb:arch:amd64 / cnb:arch:arm64:v8）上
+#                  构建并推送单架构镜像：<镜像>:<版本>-linux-<arch>
+#   STAGE=merge  → 合并 amd64 / arm64 清单为多架构标签，
+#                  冒烟、提升可变标签、写元数据
 #
 #   <registry>/<repo>/viva  → golang + XCB/Vulkan/Pango/Cairo 与
 #                            GTK3/WebKit2GTK 4.1 运行与开发包 + 无头运行库 + viva CLI
@@ -47,14 +51,15 @@ set -eu
 # 路径写死，不从环境变量读：imports 处理曾把 ${...} 改写成带引号的字面量。
 DOCKERFILE_GOLANG=".cnb/docker/Dockerfile.golang"
 DOCKERFILE_VIVA=".cnb/docker/Dockerfile.viva"
-PLATFORMS="linux/amd64,linux/arm64"
+STAGE="${STAGE:-}"
+ARCH="${ARCH:-}"
 EPOCH_DATE="1970-01-01T00:00:00Z"
 MIN_IMAGE_BYTES=1048576
 ANNOTATION_FILE=".cnb/annotation-viva.json"
 # 基础镜像由另一条流水线产出；常规等待上限 5 分钟
 BASE_WAIT_ATTEMPTS=20
 BASE_WAIT_SECONDS=15
-# 层缓存写到 <镜像>:buildcache，mode=min 只导出最终镜像里已有的层（单阶段构建够用）
+# 层缓存按架构写到 <镜像>:buildcache-<arch>，mode=min 只导出最终镜像里已有的层（单阶段构建够用）
 CACHE_REF_SUFFIX="buildcache"
 CACHE_MODE="min"
 # ---------- 输出助手 ----------
@@ -90,6 +95,22 @@ case "${_selfcheck:-missing}" in
   ok) : ;;
   *) die '脚本被外部改写：${...} 没有正常展开（检查 .cnb.yml 的 imports 是否又引入了本脚本）' ;;
 esac
+
+# ---------- 阶段与目标架构 ----------
+case "${STAGE}" in
+  build | merge) : ;;
+  *) die "STAGE 只接受 build / merge，收到：${STAGE:-空}" ;;
+esac
+if [ "${STAGE}" = "build" ]; then
+  case "${ARCH}" in
+    amd64 | arm64) : ;;
+    *) die "STAGE=build 需要 ARCH=amd64 或 arm64，收到：${ARCH:-空}" ;;
+  esac
+  PLATFORM="linux/${ARCH}"
+else
+  [ -z "${ARCH}" ] || die "STAGE=merge 不接受 ARCH（收到：${ARCH}）"
+  PLATFORM="linux/amd64"
+fi
 
 # ---------- manifest / 体积助手 ----------
 manifest_digest_for() (
@@ -182,7 +203,7 @@ normalize_tag() (
 # 在基础镜像里解析 viva CLI（模块 github.com/vivaui/viva）的最新稳定版本。
 # 放在容器里跑：不依赖 runner 装了 go / curl，tag 与模块版本的对应关系也交给 go。
 resolve_viva_latest() {
-  set -- --rm -i --platform linux/amd64
+  set -- --rm -i --platform "${PLATFORM}"
   if [ -n "${DOCKERFILE_GOPROXY}" ]; then
     set -- "$@" -e "GOPROXY=${DOCKERFILE_GOPROXY}"
   fi
@@ -201,7 +222,11 @@ RESOLVE_EOF
 
 # 凭证只在本次构建内有效
 HOMEDIR="${HOME:-/root}"
-cleanup() { rm -f "$HOMEDIR/.docker/config.json"; }
+MERGE_TMP=""
+cleanup() {
+  rm -f "$HOMEDIR/.docker/config.json"
+  [ -z "${MERGE_TMP}" ] || rm -rf "${MERGE_TMP}"
+}
 trap cleanup EXIT
 
 IMAGE="${CNB_DOCKER_REGISTRY}/${CNB_REPO_SLUG_LOWERCASE}"
@@ -219,7 +244,11 @@ case "${CACHE}" in
 esac
 
 echo "=============================="
-echo "🔧 构建多架构 Golang + viva 镜像"
+if [ "${STAGE}" = "build" ]; then
+  echo "🔧 原生构建 Golang + viva 镜像（CNB / linux-${ARCH}）"
+else
+  echo "🔗 合并多架构清单并发布 Golang + viva 镜像（CNB）"
+fi
 echo "=============================="
 
 # ---------- 1. version 校验 ----------
@@ -263,7 +292,7 @@ VIVA_VERSION_DEFAULT="$(read_arg VIVA_VERSION "$DOCKERFILE_VIVA")"
 
 # ---------- 3. 解析实际 Go 版本 ----------
 info "解析基座 golang:${GO_REF} 的实际版本"
-GO_REAL="$(docker run --rm --platform linux/amd64 "golang:${GO_REF}" go version 2>/dev/null \
+GO_REAL="$(docker run --rm --platform "${PLATFORM}" "golang:${GO_REF}" go version 2>/dev/null \
   | sed -n 's/^go version go\([0-9][0-9.]*\) .*/\1/p' || true)"
 printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
   || die "无法解析 golang:${GO_REF} 的 Go 版本（得到：${GO_REAL:-空}），检查 Docker 服务与网络"
@@ -357,52 +386,65 @@ BASE_INDEX_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}" \
   --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
 [ -n "${BASE_INDEX_DIGEST}" ] || die "无法读取 ${IMAGE}:${STAMP} 的 index digest"
 
-# ---------- 8. 构建并推送 viva 镜像 ----------
-# 基础镜像 digest 没变、viva 版本也没变时，apt / go install 两层全命中。
-CACHE_REF="${VIVA_IMAGE}:${CACHE_REF_SUFFIX}"
-CACHE_FROM_READY=""
-if [ "${CACHE}" = "on" ]; then
-  if docker buildx imagetools inspect "${CACHE_REF}" >/dev/null 2>&1; then
-    CACHE_FROM_READY=yes
-    info "缓存源 ${CACHE_REF} 可读，本次尝试命中"
-  else
-    info "缓存源 ${CACHE_REF} 还不存在，本次只写不读"
+# ---------- 8. 原生单架构构建（STAGE=build） ----------
+# 层缓存按架构写到 <镜像>:buildcache-<arch>，两个原生 Runner 各一份。
+if [ "${STAGE}" = "build" ]; then
+  # 基础镜像 digest 没变、viva 版本也没变时，apt / go install 两层全命中。
+  CACHE_REF="${VIVA_IMAGE}:${CACHE_REF_SUFFIX}-${ARCH}"
+  CACHE_FROM_READY=""
+  if [ "${CACHE}" = "on" ]; then
+    if docker buildx imagetools inspect "${CACHE_REF}" >/dev/null 2>&1; then
+      CACHE_FROM_READY=yes
+      info "缓存源 ${CACHE_REF} 可读，本次尝试命中"
+    else
+      info "缓存源 ${CACHE_REF} 还不存在，本次只写不读"
+    fi
   fi
-fi
 
-build_image() (
-  mode=$1
-  set -- \
-    -t "${VIVA_IMAGE}:${STAMP}" \
-    --platform "${PLATFORMS}" \
-    --build-arg "GOLANG_IMAGE=${IMAGE}:${STAMP}" \
-    --build-arg "VIVA_VERSION=${VIVA_VERSION}" \
-    --build-arg "IMAGE_VERSION=${STAMP}" \
-    --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
-    --build-arg "VCS_REF=${VCS_REF}" \
-    --build-arg "BUILD_DATE=${BUILD_DATE}" \
-    --build-arg "BASE_DIGEST=${BASE_INDEX_DIGEST}"
-  case "${mode}" in
-    on)
-      if [ -n "${CACHE_FROM_READY}" ]; then
-        set -- "$@" --cache-from "type=registry,ref=${CACHE_REF}"
-      fi
-      set -- "$@" --cache-to "type=registry,ref=${CACHE_REF},mode=${CACHE_MODE}"
-      ;;
-    off) set -- "$@" --no-cache ;;
-    *) : ;;
-  esac
-  set -- "$@" --provenance=mode=min --sbom=false -f "${DOCKERFILE_VIVA}" --push .
-  with_heartbeat '构建镜像' docker buildx build "$@"
-)
+  build_image() (
+    mode=$1
+    set -- \
+      -t "${VIVA_IMAGE}:${STAMP}-linux-${ARCH}" \
+      --platform "${PLATFORM}" \
+      --build-arg "GOLANG_IMAGE=${IMAGE}:${STAMP}" \
+      --build-arg "VIVA_VERSION=${VIVA_VERSION}" \
+      --build-arg "IMAGE_VERSION=${STAMP}" \
+      --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
+      --build-arg "VCS_REF=${VCS_REF}" \
+      --build-arg "BUILD_DATE=${BUILD_DATE}" \
+      --build-arg "BASE_DIGEST=${BASE_INDEX_DIGEST}"
+    case "${mode}" in
+      on)
+        if [ -n "${CACHE_FROM_READY}" ]; then
+          set -- "$@" --cache-from "type=registry,ref=${CACHE_REF}"
+        fi
+        set -- "$@" --cache-to "type=registry,ref=${CACHE_REF},mode=${CACHE_MODE}"
+        ;;
+      off) set -- "$@" --no-cache ;;
+      *) : ;;
+    esac
+    set -- "$@" --provenance=mode=min --sbom=false -f "${DOCKERFILE_VIVA}" --push .
+    with_heartbeat '构建镜像' docker buildx build "$@"
+  )
 
-info "构建 ${VIVA_IMAGE}:${STAMP}（${PLATFORMS}）"
-if [ "${CACHE}" = "off" ]; then
-  build_image off || die "viva 镜像 docker buildx build 失败（CACHE=off）"
-elif ! build_image on; then
-  # 有的 registry 不接受 buildx 的缓存清单，缓存导出在镜像推完之后才报错。
-  warn "带缓存的构建失败：可能是 registry 不支持 buildx 缓存清单，去掉缓存重试一次"
-  build_image plain || die "viva 镜像 docker buildx build 失败"
+  info "构建 ${VIVA_IMAGE}:${STAMP}-linux-${ARCH}（${PLATFORM}）"
+  if [ "${CACHE}" = "off" ]; then
+    build_image off || die "viva 镜像 docker buildx build 失败（CACHE=off）"
+  elif ! build_image on; then
+    # 有的 registry 不接受 buildx 的缓存清单，缓存导出在镜像推完之后才报错。
+    warn "带缓存的构建失败：可能是 registry 不支持 buildx 缓存清单，去掉缓存重试一次"
+    build_image plain || die "viva 镜像 docker buildx build 失败"
+  fi
+
+  ARCH_DIGEST="$(docker buildx imagetools inspect "${VIVA_IMAGE}:${STAMP}-linux-${ARCH}" \
+    --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+  [ -n "${ARCH_DIGEST}" ] || die "无法读取 ${VIVA_IMAGE}:${STAMP}-linux-${ARCH} 的 manifest digest"
+  info "linux/${ARCH} digest ${ARCH_DIGEST}"
+
+  echo "=============================="
+  echo "✅ 单架构构建完成 ${VIVA_IMAGE}:${STAMP}-linux-${ARCH}"
+  echo "=============================="
+  exit 0
 fi
 
 # ---------- 直接挂 manifest（绕开 imagetools create 的 blob 复制） ----------
@@ -470,20 +512,113 @@ put_manifest() (
   rm -f "${body}" "${hdr}" "${put_hdr}"
 )
 
-# ---------- 9. 从同一 manifest 派生单平台标签 ----------
+# 把本地文件当清单原文 PUT 到 $1，成功时打印写入的 digest。
+put_manifest_body() (
+  tag=$1
+  body=$2
+  media=$3
+  hdr="$(mktemp)"
+  auth="$(registry_auth)" || {
+    rm -f "${hdr}"
+    return 1
+  }
+  if ! curl -fsS -X PUT -D "${hdr}" -o /dev/null \
+    -H "${auth}" -H "Content-Type: ${media}" --data-binary "@${body}" \
+    "https://${REG_HOST}/v2/${REPO_PATH}/manifests/${tag}"; then
+    warn "PUT ${tag} 失败（Content-Type ${media}）"
+    rm -f "${hdr}"
+    return 1
+  fi
+  got="$(tr -d '\r' <"${hdr}" \
+    | sed -n 's/^[Dd]ocker-[Cc]ontent-[Dd]igest:[[:space:]]*\([^[:space:]]*\).*/\1/p' | tail -n 1)"
+  rm -f "${hdr}"
+  printf '%s\n' "${got:-unknown}"
+)
+
+# 读取单架构 index，输出其中 manifests 数组的原文（不含方括号）。
+# 单架构构建带 provenance，推上去的是 index：一个镜像清单 + 一个证明清单，
+# 合并时把两个 index 的条目原样拼起来，保留平台信息与证明清单。
+fetch_index_entries() (
+  ref=$1
+  body=$2
+  hdr=$3
+  auth="$(registry_auth)" || return 1
+  if ! curl -fsS -D "${hdr}" -o "${body}" -H "${auth}" -H "Accept: ${OCI_ACCEPT}" \
+    "https://${REG_HOST}/v2/${REPO_PATH}/manifests/${ref}"; then
+    warn "读取 ${ref} 失败"
+    return 1
+  fi
+  if ! grep -q '"manifests"' "${body}"; then
+    warn "${ref} 不是 index（缺少 manifests 字段），无法合并"
+    return 1
+  fi
+  tr -d '\n' <"${body}" \
+    | sed 's/.*"manifests"[[:space:]]*:[[:space:]]*\[//; s/\].*$//'
+)
+
+# ---------- 9. 合并多架构清单（STAGE=merge） ----------
+# 单架构标签由两条 build 流水线各自推好（cnb:await 保证已就绪），
+# 这里只把两个 index 的条目拼成多架构 index 再 PUT，不复制任何层 blob。
+DIGEST_AMD64="$(docker buildx imagetools inspect "${VIVA_IMAGE}:${STAMP}-linux-amd64" \
+  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+DIGEST_ARM64="$(docker buildx imagetools inspect "${VIVA_IMAGE}:${STAMP}-linux-arm64" \
+  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+[ -n "${DIGEST_AMD64}" ] || die "找不到 ${VIVA_IMAGE}:${STAMP}-linux-amd64（amd64 构建可能未完成）"
+[ -n "${DIGEST_ARM64}" ] || die "找不到 ${VIVA_IMAGE}:${STAMP}-linux-arm64（arm64 构建可能未完成）"
+
+info "合并 ${VIVA_IMAGE}:${STAMP}"
+info "  amd64 ${DIGEST_AMD64}"
+info "  arm64 ${DIGEST_ARM64}"
+
+MERGE_TMP="$(mktemp -d)"
+ENTRIES_AMD64="$(fetch_index_entries "${STAMP}-linux-amd64" \
+  "${MERGE_TMP}/amd64.json" "${MERGE_TMP}/amd64.hdr")" \
+  || die "读取 ${VIVA_IMAGE}:${STAMP}-linux-amd64 清单失败"
+ENTRIES_ARM64="$(fetch_index_entries "${STAMP}-linux-arm64" \
+  "${MERGE_TMP}/arm64.json" "${MERGE_TMP}/arm64.hdr")" \
+  || die "读取 ${VIVA_IMAGE}:${STAMP}-linux-arm64 清单失败"
+[ -n "${ENTRIES_AMD64}" ] || die "${VIVA_IMAGE}:${STAMP}-linux-amd64 的 manifests 为空"
+[ -n "${ENTRIES_ARM64}" ] || die "${VIVA_IMAGE}:${STAMP}-linux-arm64 的 manifests 为空"
+
+INDEX_MEDIA="$(tr -d '\r' <"${MERGE_TMP}/amd64.hdr" \
+  | sed -n 's/^[Cc]ontent-[Tt]ype:[[:space:]]*\([^;[:space:]]*\).*/\1/p' | tail -n 1)"
+[ -n "${INDEX_MEDIA}" ] || INDEX_MEDIA="application/vnd.oci.image.index.v1+json"
+
+{
+  printf '{"schemaVersion":2,"mediaType":"%s","manifests":[' "${INDEX_MEDIA}"
+  printf '%s,' "${ENTRIES_AMD64}"
+  printf '%s' "${ENTRIES_ARM64}"
+  printf ']}\n'
+} >"${MERGE_TMP}/index.json"
+
+MERGE_DIGEST="$(put_manifest_body "${STAMP}" "${MERGE_TMP}/index.json" "${INDEX_MEDIA}")" \
+  || die "合并 ${VIVA_IMAGE}:${STAMP} 失败（Registry API PUT）"
+[ -n "${MERGE_DIGEST}" ] || die "合并 ${VIVA_IMAGE}:${STAMP} 后没有返回 digest"
 for arch in amd64 arm64; do
-  digest="$(manifest_digest_for "${VIVA_IMAGE}:${STAMP}" "${arch}")"
-  [ -n "${digest}" ] || die "未在 ${VIVA_IMAGE}:${STAMP} 中找到 linux/${arch} 条目"
-  put_manifest "${STAMP}-linux-${arch}" "${digest}" \
-    || die "派生 ${STAMP}-linux-${arch} 失败（Registry API PUT）"
-  info "派生 ${VIVA_IMAGE}:${STAMP}-linux-${arch} ← ${digest}"
+  [ -n "$(manifest_digest_for "${VIVA_IMAGE}:${STAMP}" "${arch}")" ] \
+    || die "合并后的 ${VIVA_IMAGE}:${STAMP} 缺少 linux/${arch} 条目"
 done
+info "合并完成 ${VIVA_IMAGE}:${STAMP} ← ${MERGE_DIGEST}"
+
+# 版本以镜像里实际装上的为准：build / merge 是两次独立的上游解析，
+# 上游在本窗口内发新版时两边可能不一致；元数据与冒烟断言都读镜像里的真实版本。
+# 手工钉了版本（入参非空）时仍按入参校验，能挡住装错版本。
+case "${viva_version}" in
+  "" | latest)
+    VIVA_VERSION="$(docker run --rm --platform "${PLATFORM}" "${VIVA_IMAGE}:${STAMP}" \
+      sh -c 'go version -m "$(command -v viva)" 2>/dev/null \
+        | sed -n "s/^[[:space:]]*mod[[:space:]][^[:space:]]*[[:space:]]\([^[:space:]]*\).*/\1/p" \
+        | head -n 1')"
+    [ -n "${VIVA_VERSION}" ] || VIVA_VERSION="latest"
+    ;;
+  *) : ;;
+esac
 
 # ---------- 10. 冒烟测试（amd64） ----------
-docker pull --platform linux/amd64 "${VIVA_IMAGE}:${STAMP}" \
+docker pull --platform "${PLATFORM}" "${VIVA_IMAGE}:${STAMP}" \
   || die "拉取 ${VIVA_IMAGE}:${STAMP} 失败，latest 未提升"
 info "冒烟测试 ${VIVA_IMAGE}:${STAMP}（linux/amd64）"
-if ! smoke_output="$(docker run --rm --platform linux/amd64 \
+if ! smoke_output="$(docker run --rm --platform "${PLATFORM}" \
   -e EXPECT_GO="${GO_REAL}" -e EXPECT_VIVA="${VIVA_VERSION}" \
   "${VIVA_IMAGE}:${STAMP}" sh -eu -c '
     fail=""
@@ -565,7 +700,7 @@ apt_versions_from_image() (
     return 0
   }
   # shellcheck disable=SC2086  # 包名按空白拆成多个位置参数
-  docker run --rm --platform linux/amd64 "${img}" \
+  docker run --rm --platform "${PLATFORM}" "${img}" \
     sh -c 'for p in "$@"; do v="$(dpkg-query -W -f="\${Version}" "$p" 2>/dev/null || true)"; printf "%s=%s " "$p" "${v:-absent}"; done' \
     sh ${pkgs} 2>/dev/null | sed 's/[[:space:]]*$//' || true
 )
@@ -607,8 +742,7 @@ for tag in "${MINOR}" latest; do
 done
 
 # ---------- 12. 汇总元数据 ----------
-VIVA_INDEX_DIGEST="$(docker buildx imagetools inspect "${VIVA_IMAGE}:${STAMP}" \
-  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+VIVA_INDEX_DIGEST="${MERGE_DIGEST}"
 VIVA_DIGEST_SHORT="$(printf '%s' "${VIVA_INDEX_DIGEST#sha256:}" | cut -c1-12)"
 VIVA_SIZE_AMD64="$(image_size_mb "${VIVA_IMAGE}:${STAMP}" amd64)"
 VIVA_SIZE_ARM64="$(image_size_mb "${VIVA_IMAGE}:${STAMP}" arm64)"

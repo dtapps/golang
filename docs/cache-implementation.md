@@ -124,7 +124,7 @@ done
 
 ## 改造点四：在基础镜像里解析版本
 
-不要把解析写在 runner 上：runner 可能没装 go / curl / jq，还要自己处理模块路径转义。直接在基础镜像容器里跑，环境天然一致。
+不要把解析写在 runner 上：runner 可能没装 go / curl / jq，还要自己处理模块路径转义。直接在基础镜像容器里跑，环境天然一致。`PLATFORM` 由 `STAGE` / `ARCH` 决定：`STAGE=build` 时是 `linux/<arch>`（原生节点，不跨架构），`STAGE=merge` 时固定 `linux/amd64`。
 
 ```sh
 # 取解析结果：resolved_versions 是 KEY=VALUE 的换行列表
@@ -133,7 +133,7 @@ version_value() (
 )
 
 resolve_versions() {
-  set -- --rm -i --platform linux/amd64 \
+  set -- --rm -i --platform "${PLATFORM}" \
     -e "GO_TOOL_MODULES=${GO_TOOL_MODULES}" \
     -e "GITHUB_MIRROR=${MIRROR}" \
     -e "NODE_MIRROR=${MIRROR}" \
@@ -237,7 +237,7 @@ read_npm_registry() (
 CACHE_REF_SUFFIX="buildcache"
 CACHE_MODE="min"
 
-CACHE_REF="${IMAGE}:${CACHE_REF_SUFFIX}"
+CACHE_REF="${IMAGE}:${CACHE_REF_SUFFIX}-${ARCH}"
 CACHE_FROM_READY=""
 if [ "${CACHE}" = "on" ]; then
   if docker buildx imagetools inspect "${CACHE_REF}" >/dev/null 2>&1; then
@@ -251,8 +251,8 @@ fi
 build_image() (
   mode=$1
   set -- \
-    -t "${IMAGE}:${STAMP}" \
-    --platform "${PLATFORMS}" \
+    -t "${IMAGE}:${STAMP}-linux-${ARCH}" \
+    --platform "${PLATFORM}" \
     --build-arg "GO_VERSION=${GO_VERSION}" \
     --build-arg "IMAGE_VERSION=${STAMP}" \
     --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
@@ -324,7 +324,7 @@ done
 - `--build-arg "GOLANG_IMAGE=${IMAGE}:${STAMP}"` 指向刚推好的上游镜像。
 - 同时把上游的 **index digest** 作为 `BASE_DIGEST` 传进去并写进 `LABEL`。上游内容一变，这一层就重建。
 - 上游镜像当天全命中时，下游镜像基本也全命中，构建接近瞬时。
-- 缓存 ref 用**自己的** `<下游镜像>:buildcache`，不要和上游共用。
+- 缓存 ref 用**自己的** `<下游镜像>:buildcache-<arch>`，不要和上游共用。
 
 ## 改动清单
 
@@ -337,10 +337,10 @@ done
 - [X] 脚本：加 `GO_TOOL_MODULES` 表 + `dockerfile_tool_vars` 自检。
 - [X] 脚本：加 `resolve_versions()`，在基础镜像容器里跑。
 - [X] 脚本：把 `docker buildx build` 包成 `build_image()`，逐个传 `--build-arg <VAR>=<解析值>`。
-- [X] 脚本：加 `--cache-to/--cache-from type=registry,ref=<镜像>:buildcache,mode=min`。
+- [X] 脚本：加 `--cache-to/--cache-from type=registry,ref=<镜像>:buildcache-<arch>,mode=min`。
 - [X] 脚本：加 `CACHE=on/off` 开关与「失败去掉缓存重试」。
 - [X] 脚本：annotation 加 `tools` 字段。
-- [X] 每个镜像用自己的 cache ref（`golang:buildcache`、`golang/fnpack:buildcache`），不共用。
+- [X] 每个镜像每个架构用自己的 cache ref（`golang:buildcache-amd64`、`golang/fnpack:buildcache-arm64` 等），不共用。
 - [X] 下游镜像：`--build-arg` 包含上游镜像的 digest。
 - [X] 跑格式化与 lint（`shfmt -i 2 -ci -bn -s -ln posix` + `shellcheck -s sh -S warning`）。
 
@@ -390,7 +390,7 @@ git diff HEAD -- build.sh \
 1. **`go list -m` 用模块路径，`go install` 用包路径。** `github.com/goreleaser/nfpm/v2` 能解析，`.../v2/cmd/nfpm` 会报 `no matching versions`。必须单独维护 `GO_TOOL_MODULES` 并加自检。
 2. **`LABEL` 不放最后，缓存基本白做。** `BUILD_DATE` 每次构建都变，它下面的层每天全 miss。
 3. **`mode=min` 只适合单阶段构建。** 多阶段构建的中间层不在最终镜像里，`min` 导不出来，要改 `mode=max`。
-4. **registry 可能不接受 cache manifest。** 表现为「镜像已经推上去了，但步骤失败」。必须加重试分支，否则当天的构建白跑。缓存清单是普通 manifest，仓库页面会多一个 `buildcache` 标签，属正常现象。
+4. **registry 可能不接受 cache manifest。** 表现为「镜像已经推上去了，但步骤失败」。必须加重试分支，否则当天的构建白跑。缓存清单是普通 manifest，仓库页面会多出 `buildcache-amd64` / `buildcache-arm64` 标签，属正常现象。
 5. **探测缓存是否存在再决定加不加 `--cache-from`。** 第一次构建时 cache ref 还不存在，直接传 `--cache-from` 有些 buildx 版本会报错，先 `imagetools inspect` 探一下。
 6. **不建议用 `type=gha`。** 需要额外暴露 `ACTIONS_CACHE_URL` / `ACTIONS_RUNTIME_TOKEN`（裸调 `docker buildx build` 时得自己传），且有 10GB 上限。registry 缓存与平台无关，脚本结构不用改。
 7. **版本号格式不统一。** Go 工具是 `v1.31.1`（带 v），UPX 是 `5.3.0`（不带 v），Node 是 `26.13.0`。解析时按各自格式处理。

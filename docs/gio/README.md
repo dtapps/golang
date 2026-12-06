@@ -130,7 +130,7 @@ GUI 需要显示环境：容器里没有显示器时用镜像自带的 `Xvfb`（
 - CNB：`.cnb/workflows/build-gio.yml`，每天 08:05 由该文件内的 crontab 定时触发（基座 00:05、fnpack 03:05、wails3 04:05、fyne 06:05、mygo 07:05 之后，给基座留了八小时）；也可用「打包 Golang + gio 镜像（多架构）」按钮手动触发，可填 `version` / `gio_version`。
 - GitHub：`.github/workflows/build-gio.yml`，每天 08:05 UTC 定时触发（基座 00:05 UTC、fnpack 03:05 UTC、wails3 04:05 UTC、fyne 06:05 UTC、mygo 07:05 UTC 之后）；手动触发同样可填 `version` / `gio_version`。
 
-脚本先等 `golang:<go 版本>` 就绪（最多 20 × 15 秒，等不到直接失败），再从它构建、派生单平台标签、跑冒烟、提升移动标签。冒烟断言：
+脚本先等 `golang:<go 版本>` 就绪（最多 20 × 15 秒，等不到直接失败），再从它构建单架构；merge pipeline 合并多架构清单、跑冒烟、提升移动标签。冒烟断言：
 
 - `go version` 与基座一致；`go` / `node` / `npm` / `pnpm` / `sqlc` / `golangci-lint` / `zip` / `unzip` / `pkg-config` / `gcc` / `Xvfb` / `gogio` 都在
 - 上面那 17 个 `.pc` 逐个 `pkg-config --exists` 都成立
