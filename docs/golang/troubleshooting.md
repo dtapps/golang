@@ -39,16 +39,16 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 
 ### `exec format error`（arm64 阶段）
 
-原因：在 amd64 runner 上构建 arm64，没有 QEMU/binfmt。
+原因：在 amd64 机器上构建 arm64，没有 QEMU/binfmt。
 
-- GitHub：确认 workflow 里有 `docker/setup-qemu-action@v3`（`platforms: arm64`）。
+- GitHub：确认矩阵里的 arm64 用的是 `ubuntu-26.04-arm` 原生 Runner，且 `ARCH=arm64`；不要在 amd64 Runner 上跨架构构建。
 - CNB：确认 `services: docker` 已启用；CNB 的 docker 服务自带多架构支持。
 
 ### `no space left on device`
 
-基础镜像与多架构构建缓存较大。GitHub 侧已有「释放磁盘空间」步骤。如果仍然不够：
+基础镜像与多架构构建缓存较大。GitHub 侧已有「准备 Runner」步骤（`.github/scripts/prepare.sh`）。如果仍然不够：
 
-- 确认 GitHub 的「释放磁盘空间」步骤没有删错目录；
+- 确认 `.github/scripts/prepare.sh` 没有删错目录；
 - 不要在同一个 runner 上同时跑其他重构建；
 - 本地构建时先 `docker buildx prune -af`。
 
@@ -83,7 +83,7 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 
 ### 带缓存的构建失败 / 多出一个 `buildcache` 标签
 
-- 缓存写到 `<镜像>:buildcache`，仓库页面多出这个标签属正常现象。
+- 缓存写到 `<镜像>:buildcache`（GitHub 侧是 `<镜像>:buildcache-amd64` / `buildcache-arm64`），仓库页面多出这些标签属正常现象。
 - 有的 registry 不接受 buildx 的缓存清单（未知 media type / 权限），而缓存导出发生在镜像推完之后，会表现为「构建成功但步骤失败」。脚本会自动去掉缓存重试一次，日志里会先出现「带缓存的构建失败」警告。
 - 想长期不用缓存：设 `CACHE=off`。
 
@@ -121,7 +121,7 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 
 - 变体镜像必须 `FROM` 同版本的 golang 基础镜像，不会自己安装工具链。
 - CNB：确认 00:05 的 `build-golang` 定时任务成功；03:05 的 fnpack、04:05 的 wails3、06:05 的 fyne、07:05 的 mygo、08:05 的 gio、09:05 的 nsgo、10:05 的 viva 才有基础可用（wails2 / asuka 定时暂时停用）。
-- GitHub：确认 16:05 UTC 的 `build-golang` 定时任务成功；19:05 UTC 的 fnpack、20:05 UTC 的 wails3、22:05 UTC 的 fyne、23:05 UTC 的 mygo、00:05 UTC 的 gio、01:05 UTC 的 nsgo、02:05 UTC 的 viva 才有基础可用。手动触发前先跑一次 build-golang。
+- GitHub：确认 00:05 UTC 的 `build-golang` 定时任务成功；03:05 UTC 的 fnpack、04:05 UTC 的 wails3、05:05 UTC 的 wails2、06:05 UTC 的 fyne、07:05 UTC 的 mygo、08:05 UTC 的 gio、09:05 UTC 的 nsgo、10:05 UTC 的 viva、11:05 UTC 的 asuka 才有基础可用。手动触发前先跑一次 build-golang。
 - 刚推完基础镜像就手动跑变体时，脚本会最多等 5 分钟，仍然失败说明基础镜像确实没推上去。
 
 ### wails3 冒烟报 `pkg:gtk4` / `pkg:webkitgtk-6.0`

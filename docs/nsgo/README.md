@@ -130,7 +130,7 @@ GUI 需要显示环境：容器里没有显示器时用镜像自带的 `Xvfb`（
 ## 怎么构建
 
 - CNB：`.cnb/workflows/build-nsgo.yml`，每天 09:05 由该文件内的 crontab 定时触发（在 gio 08:05 之后，给基座 00:05 留了九小时）；也可用「打包 Golang + nsgo 镜像（多架构）」按钮手动触发，可填 `version` / `nsgo_version`。
-- GitHub：`.github/workflows/build-nsgo.yml`，每天 01:05 UTC（北京 09:05）定时触发（在 build-gio 的 00:05 UTC 之后）；手动触发同样可填 `version` / `nsgo_version`。
+- GitHub：`.github/workflows/build-nsgo.yml`，每天 09:05 UTC 定时触发（在 build-gio 的 08:05 UTC 之后）；手动触发同样可填 `version` / `nsgo_version`。
 
 脚本先等 `golang:<go 版本>` 就绪（最多 20 × 15 秒，等不到直接失败），再从它构建、派生单平台标签、跑冒烟、提升移动标签。冒烟断言：
 

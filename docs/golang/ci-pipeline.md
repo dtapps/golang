@@ -52,30 +52,30 @@ fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 镜像都 `FR
 
 ### GitHub Actions
 
-| 工作流         | 事件                                           | 行为                                                                            |
-|----------------|------------------------------------------------|---------------------------------------------------------------------------------|
-| `build-golang` | `schedule` 每天 `5 16 * * *` UTC（北京 00:05） | 构建并推送 golang 基础镜像                                                      |
-| `build-golang` | `workflow_dispatch`                            | 手动构建，可传 `version`                                                        |
-| `build-fnpack` | `schedule` 每天 `5 19 * * *` UTC（北京 03:05） | 构建并推送 fnpack（要求基础镜像已存在）                                         |
-| `build-fnpack` | `workflow_dispatch`                            | 手动构建，可传 `version` / `fnpack_version`（要求基础镜像已存在）               |
-| `build-wails3` | `schedule` 每天 `5 20 * * *` UTC（北京 04:05） | 构建并推送 wails3（要求基础镜像已存在）                                         |
-| `build-wails3` | `workflow_dispatch`                            | 手动构建，可传 `version` / `wails3_version`（要求基础镜像已存在）               |
-| `build-wails2` | `schedule` 每天 `5 21 * * *` UTC（北京 05:05） | 构建并推送 wails2（要求基础镜像已存在）                                         |
-| `build-wails2` | `workflow_dispatch`                            | 手动构建，可传 `version` / `wails2_version`（要求基础镜像已存在）               |
-| `build-fyne`   | `schedule` 每天 `5 22 * * *` UTC（北京 06:05） | 构建并推送 fyne（要求基础镜像已存在）                                           |
-| `build-fyne`   | `workflow_dispatch`                            | 手动构建，可传 `version` / `fyne_version`（要求基础镜像已存在）                 |
-| `build-mygo`   | `schedule` 每天 `5 23 * * *` UTC（北京 07:05） | 构建并推送 mygo（要求基础镜像已存在）                                           |
-| `build-mygo`   | `workflow_dispatch`                            | 手动构建，可传 `version` / `mygo_version` / `bun_version`（要求基础镜像已存在） |
-| `build-gio`    | `schedule` 每天 `5 0 * * *` UTC（北京 08:05）  | 构建并推送 gio（要求基础镜像已存在）                                            |
-| `build-gio`    | `workflow_dispatch`                            | 手动构建，可传 `version` / `gio_version`（要求基础镜像已存在）                  |
-| `build-nsgo`   | `schedule` 每天 `5 1 * * *` UTC（北京 09:05）  | 构建并推送 nsgo（要求基础镜像已存在）                                           |
-| `build-nsgo`   | `workflow_dispatch`                            | 手动构建，可传 `version` / `nsgo_version`（要求基础镜像已存在）                 |
-| `build-viva`   | `schedule` 每天 `5 2 * * *` UTC（北京 10:05）  | 构建并推送 viva（要求基础镜像已存在）                                           |
-| `build-viva`   | `workflow_dispatch`                            | 手动构建，可传 `version` / `viva_version`（要求基础镜像已存在）                 |
-| `build-asuka`  | `schedule` 每天 `5 3 * * *` UTC（北京 11:05）  | 构建并推送 asuka（要求基础镜像已存在）                                          |
-| `build-asuka`  | `workflow_dispatch`                            | 手动构建，可传 `version` / `asuka_version`（要求基础镜像已存在）                |
+| 工作流         | 事件                             | 行为                                                                            |
+|----------------|----------------------------------|---------------------------------------------------------------------------------|
+| `build-golang` | `schedule` 每天 `5 0 * * *` UTC  | 构建并推送 golang 基础镜像                                                      |
+| `build-golang` | `workflow_dispatch`              | 手动构建，可传 `version`                                                        |
+| `build-fnpack` | `schedule` 每天 `5 3 * * *` UTC  | 构建并推送 fnpack（要求基础镜像已存在）                                         |
+| `build-fnpack` | `workflow_dispatch`              | 手动构建，可传 `version` / `fnpack_version`（要求基础镜像已存在）               |
+| `build-wails3` | `schedule` 每天 `5 4 * * *` UTC  | 构建并推送 wails3（要求基础镜像已存在）                                         |
+| `build-wails3` | `workflow_dispatch`              | 手动构建，可传 `version` / `wails3_version`（要求基础镜像已存在）               |
+| `build-wails2` | `schedule` 每天 `5 5 * * *` UTC  | 构建并推送 wails2（要求基础镜像已存在）                                         |
+| `build-wails2` | `workflow_dispatch`              | 手动构建，可传 `version` / `wails2_version`（要求基础镜像已存在）               |
+| `build-fyne`   | `schedule` 每天 `5 6 * * *` UTC  | 构建并推送 fyne（要求基础镜像已存在）                                           |
+| `build-fyne`   | `workflow_dispatch`              | 手动构建，可传 `version` / `fyne_version`（要求基础镜像已存在）                 |
+| `build-mygo`   | `schedule` 每天 `5 7 * * *` UTC  | 构建并推送 mygo（要求基础镜像已存在）                                           |
+| `build-mygo`   | `workflow_dispatch`              | 手动构建，可传 `version` / `mygo_version` / `bun_version`（要求基础镜像已存在） |
+| `build-gio`    | `schedule` 每天 `5 8 * * *` UTC  | 构建并推送 gio（要求基础镜像已存在）                                            |
+| `build-gio`    | `workflow_dispatch`              | 手动构建，可传 `version` / `gio_version`（要求基础镜像已存在）                  |
+| `build-nsgo`   | `schedule` 每天 `5 9 * * *` UTC  | 构建并推送 nsgo（要求基础镜像已存在）                                           |
+| `build-nsgo`   | `workflow_dispatch`              | 手动构建，可传 `version` / `nsgo_version`（要求基础镜像已存在）                 |
+| `build-viva`   | `schedule` 每天 `5 10 * * *` UTC | 构建并推送 viva（要求基础镜像已存在）                                           |
+| `build-viva`   | `workflow_dispatch`              | 手动构建，可传 `version` / `viva_version`（要求基础镜像已存在）                 |
+| `build-asuka`  | `schedule` 每天 `5 11 * * *` UTC | 构建并推送 asuka（要求基础镜像已存在）                                          |
+| `build-asuka`  | `workflow_dispatch`              | 手动构建，可传 `version` / `asuka_version`（要求基础镜像已存在）                |
 
-GitHub 也按同样的节奏跑：16:05 UTC 的 golang、19:05 UTC 的 fnpack（距基座 3 小时）、20:05 UTC 的 wails3、21:05 UTC 的 wails2、22:05 UTC 的 fyne、23:05 UTC 的 mygo、00:05 UTC 的 gio、01:05 UTC 的 nsgo、02:05 UTC 的 viva、03:05 UTC 的 asuka，变体按上面的时间依次执行；各变体 workflow 都会等基础镜像标签出现（最多 5 分钟）。
+GitHub 也按同样的节奏跑：00:05 UTC 的 golang、03:05 UTC 的 fnpack（距基座 3 小时）、04:05 UTC 的 wails3、05:05 UTC 的 wails2、06:05 UTC 的 fyne、07:05 UTC 的 mygo、08:05 UTC 的 gio、09:05 UTC 的 nsgo、10:05 UTC 的 viva、11:05 UTC 的 asuka，变体按上面的时间依次执行；各变体 workflow 都会等基础镜像标签出现（最多 5 分钟）。
 
 同一 workflow、同一分支的多次触发会串行排队：不取消正在运行的旧 run，最多 100 个 `pending` 按 FIFO 等待；十个 workflow 之间不互斥，它们的先后仍只靠上面的定时错开保证。配置与约束见 [GitHub Actions 与 GHCR — 并发与排队](../github.md#并发与排队)。
 
@@ -126,7 +126,7 @@ CNB 的 `build-wails3` 作业同样三步，只是脚本换成 `build-wails3.sh`
 
 CNB 的 `build-wails2` 与 `build-fyne` 作业结构同上，脚本与元数据分别换成 `build-wails2.sh` / `annotation-wails2.json` 与 `build-fyne.sh` / `annotation-fyne.json`；fyne 侧解析的是 `fyne.io/tools@latest`。CNB 的 `build-mygo` 作业结构相同，脚本与元数据换成 `build-mygo.sh` / `annotation-mygo.json`，脚本会解析 `github.com/egoist/mygo@latest` 与 npm 上的 `bun` 最新稳定版两个版本。CNB 的 `build-gio` 作业结构相同，脚本与元数据换成 `build-gio.sh` / `annotation-gio.json`，脚本会解析 `gioui.org/cmd@latest`（gogio CLI）。CNB 的 `build-nsgo` 作业结构相同，脚本与元数据换成 `build-nsgo.sh` / `annotation-nsgo.json`，脚本会解析 `github.com/nsgo-dev/nsgo@latest`（上游无 tag，得到伪版本）。CNB 的 `build-viva` 作业结构相同，脚本与元数据换成 `build-viva.sh` / `annotation-viva.json`，脚本会解析 `github.com/vivaui/viva@latest`；它排在 nsgo 之后 1 小时，按常规等基座 5 分钟。
 
-GitHub 的十个 `build` 作业结构类似：释放磁盘 → QEMU → buildx → `source .github/scripts/build-*.sh` → Step Summary + artifact（`golang-annotation` / `fnpack-annotation` / `wails3-annotation` / `wails2-annotation` / `fyne-annotation` / `mygo-annotation` / `gio-annotation` / `nsgo-annotation` / `viva-annotation`）。
+GitHub 的十个 workflow 都是两段：`build` 作业跑在原生矩阵 `amd64`（ubuntu-26.04）/ `arm64`（ubuntu-26.04-arm）上，`prepare.sh` → buildx → `source .github/scripts/build-*.sh`（`STAGE=build`），只推 `<go 版本>-linux-<arch>`；`merge` 作业（`needs: build`，ubuntu-26.04）再跑 `STAGE=merge` 合并清单、冒烟、提升标签，写 Step Summary + artifact（`golang-annotation` / `fnpack-annotation` / `wails3-annotation` / `wails2-annotation` / `fyne-annotation` / `mygo-annotation` / `gio-annotation` / `nsgo-annotation` / `viva-annotation` / `asuka-annotation`）。
 
 ## 标签提升顺序
 

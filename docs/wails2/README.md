@@ -103,7 +103,7 @@ docker pull ghcr.io/dtapps/golang/wails2@sha256:<wails2_digest>
 ## 怎么构建
 
 - CNB：`.cnb/workflows/build-wails2.yml`，定时暂时停用，仅用「打包 Golang + wails2 镜像（多架构 amd64 + arm64）」按钮手动触发，可填 `version` / `wails2_version`。
-- GitHub：`.github/workflows/build-wails2.yml`，每天 **05:05（北京）= 21:05 UTC** 由 `schedule` 定时触发，也可 `workflow_dispatch` 手动触发，可填 `version` / `wails2_version`。
+- GitHub：`.github/workflows/build-wails2.yml`，每天 **05:05 UTC** 由 `schedule` 定时触发，也可 `workflow_dispatch` 手动触发，可填 `version` / `wails2_version`。
 
 脚本先等 `golang:<go 版本>` 就绪（等不到直接失败），再从它构建、派生单平台标签、跑冒烟、提升移动标签。冒烟断言：
 

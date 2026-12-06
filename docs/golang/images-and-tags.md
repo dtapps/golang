@@ -99,7 +99,7 @@ ghcr.io/dtapps/golang/viva:1.27.3-linux-arm64
 
 fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 的 `<major.minor>` / `latest` 只在基础镜像的对应标签也已指向本次版本时才提升。所以它们的 `latest` 不会跑到基础镜像前面，也不会出现「只有变体成功」的错位。失败时 `<go 版本>` 标签可能已经指向坏产物，但它不是移动标签，下游按 `latest` / `<major.minor>` 拉取不受影响。
 
-调度上，CNB 依次跑 00:05 的 golang、03:05 的 fnpack，之后依次是 04:05 的 wails3、06:05 的 fyne、07:05 的 mygo、08:05 的 gio、09:05 的 nsgo、10:05 的 viva（wails2 / asuka 定时暂时停用）；GitHub 依次跑 16:05 UTC 的 golang、19:05 UTC 的 fnpack、20:05 UTC 的 wails3、21:05 UTC 的 wails2、22:05 UTC 的 fyne、23:05 UTC 的 mygo、00:05 UTC 的 gio、01:05 UTC 的 nsgo、02:05 UTC 的 viva、03:05 UTC 的 asuka。
+调度上，CNB 依次跑 00:05 的 golang、03:05 的 fnpack，之后依次是 04:05 的 wails3、06:05 的 fyne、07:05 的 mygo、08:05 的 gio、09:05 的 nsgo、10:05 的 viva（wails2 / asuka 定时暂时停用）；GitHub 依次跑 00:05 UTC 的 golang、03:05 UTC 的 fnpack、04:05 UTC 的 wails3、05:05 UTC 的 wails2、06:05 UTC 的 fyne、07:05 UTC 的 mygo、08:05 UTC 的 gio、09:05 UTC 的 nsgo、10:05 UTC 的 viva、11:05 UTC 的 asuka。
 
 ## 固定某一份产物
 

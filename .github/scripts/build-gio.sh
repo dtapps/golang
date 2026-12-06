@@ -1,7 +1,11 @@
 #!/bin/sh
 # ===================================================================
-# GitHub Actions 专用（build-gio 工作流）：多架构
-# （linux/amd64 + linux/arm64）构建并推送 gio 镜像到 GHCR：
+# GitHub Actions 专用（build-gio 工作流）：两阶段构建 gio 镜像到 GHCR：
+#
+#   STAGE=build → 两个原生 Runner 并行，各构建一个架构（不用 QEMU 跨架构）：
+#                  ubuntu-26.04 → linux/amd64、ubuntu-26.04-arm → linux/arm64，
+#                  推 <go 版本>-linux-<arch>
+#   STAGE=merge → 合并两个架构为 <go 版本>，派生标签、冒烟、提升可变标签
 #
 #   ghcr.io/<owner>/<repo>/gio  → golang + EGL/GLES/X11/Wayland/Vulkan 开发包
 #                                 + 无头运行库 + gogio CLI
@@ -53,7 +57,8 @@ set -eu
 # ---------- 常量 ----------
 DOCKERFILE_GOLANG=".github/docker/Dockerfile.golang"
 DOCKERFILE_GIO=".github/docker/Dockerfile.gio"
-PLATFORMS="linux/amd64,linux/arm64"
+STAGE="${STAGE:-}"
+ARCH="${ARCH:-}"
 EPOCH_DATE="1970-01-01T00:00:00Z"
 # 1 MiB：正常构建镜像不可能低于此值，低于说明拿到的不是镜像清单
 MIN_IMAGE_BYTES=1048576
@@ -190,7 +195,7 @@ normalize_tag() (
 # 放在容器里跑：不依赖 runner 装了 go / curl，tag 与模块版本的对应关系也交给 go。
 # 注意模块路径是 gioui.org/cmd，不是 gioui.org——后者是库，两个都要单独解析。
 resolve_gio_latest() {
-  set -- --rm -i --platform linux/amd64
+  set -- --rm -i
   if [ -n "${DOCKERFILE_GOPROXY}" ]; then
     set -- "$@" -e "GOPROXY=${DOCKERFILE_GOPROXY}"
   fi
@@ -274,6 +279,19 @@ case "${IMAGE}" in
   *[[:upper:]]*) die "IMAGE 不能含大写字母：${IMAGE}" ;;
 esac
 
+case "${STAGE}" in
+  build | merge) : ;;
+  *) die "STAGE 只接受 build / merge，收到：${STAGE:-空}" ;;
+esac
+if [ "${STAGE}" = "build" ]; then
+  case "${ARCH}" in
+    amd64 | arm64) : ;;
+    *) die "STAGE=build 需要 ARCH=amd64 或 arm64，收到：${ARCH:-空}" ;;
+  esac
+else
+  [ -z "${ARCH}" ] || die "STAGE=merge 不接受 ARCH（收到：${ARCH}）"
+fi
+
 GIO_IMAGE="${IMAGE}/gio"
 
 # 凭证只在本次构建内有效：结束时删掉登录态
@@ -281,9 +299,15 @@ HOMEDIR="${HOME:-/root}"
 cleanup() { rm -f "$HOMEDIR/.docker/config.json"; }
 trap cleanup EXIT
 
-echo "=============================="
-echo "🔧 构建多架构 Golang + gio 镜像（GHCR）"
-echo "=============================="
+if [ "${STAGE}" = "build" ]; then
+  echo "=============================="
+  echo "🔧 构建单架构 Golang + gio 镜像（GHCR / linux-${ARCH}）"
+  echo "=============================="
+else
+  echo "=============================="
+  echo "🔗 合并多架构清单并发布 Golang + gio 镜像（GHCR）"
+  echo "=============================="
+fi
 
 # ---------- 1. version 校验 ----------
 case "$version" in
@@ -327,7 +351,7 @@ GIO_VERSION_DEFAULT="$(read_arg GIO_VERSION "$DOCKERFILE_GIO")"
 
 # ---------- 3. 解析实际 Go 版本 ----------
 info "解析基座 golang:${GO_REF} 的实际版本"
-GO_REAL="$(docker run --rm --platform linux/amd64 "golang:${GO_REF}" go version 2>/dev/null \
+GO_REAL="$(docker run --rm "golang:${GO_REF}" go version 2>/dev/null \
   | sed -n 's/^go version go\([0-9][0-9.]*\) .*/\1/p' || true)"
 printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
   || die "无法解析 golang:${GO_REF} 的 Go 版本（得到：${GO_REAL:-空}），检查 Docker 服务与网络"
@@ -390,53 +414,65 @@ BASE_INDEX_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}" \
   --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
 [ -n "${BASE_INDEX_DIGEST}" ] || die "无法读取 ${IMAGE}:${STAMP} 的 index digest"
 
-# ---------- 8. 构建并推送 gio 镜像 ----------
-# FROM build-golang 推好的 manifest list：每个平台解析到对应架构的 golang 镜像。
-# 基础镜像 digest 没变、gogio 版本也没变时，apt 与 go install 两层全命中。
-CACHE_REF="${GIO_IMAGE}:${CACHE_REF_SUFFIX}"
-CACHE_FROM_READY=""
-if [ "${CACHE}" = "on" ]; then
-  if docker buildx imagetools inspect "${CACHE_REF}" >/dev/null 2>&1; then
-    CACHE_FROM_READY=yes
-    info "缓存源 ${CACHE_REF} 可读，本次尝试命中"
-  else
-    info "缓存源 ${CACHE_REF} 还不存在，本次只写不读"
+# ---------- 8. 单架构构建（STAGE=build） ----------
+# FROM build-golang 推好的 manifest list：buildx 解析到当前架构的 golang 镜像。
+# 基础镜像 digest 与工具版本都没变时，改动的那几层才重建。
+if [ "${STAGE}" = "build" ]; then
+  CACHE_REF="${GIO_IMAGE}:${CACHE_REF_SUFFIX}-${ARCH}"
+  CACHE_FROM_READY=""
+  if [ "${CACHE}" = "on" ]; then
+    if docker buildx imagetools inspect "${CACHE_REF}" >/dev/null 2>&1; then
+      CACHE_FROM_READY=yes
+      info "缓存源 ${CACHE_REF} 可读，本次尝试命中"
+    else
+      info "缓存源 ${CACHE_REF} 还不存在，本次只写不读"
+    fi
   fi
-fi
 
-build_image() (
-  mode=$1
-  set -- \
-    -t "${GIO_IMAGE}:${STAMP}" \
-    --platform "${PLATFORMS}" \
-    --build-arg "GOLANG_IMAGE=${IMAGE}:${STAMP}" \
-    --build-arg "GIO_VERSION=${GIO_VERSION}" \
-    --build-arg "IMAGE_VERSION=${STAMP}" \
-    --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
-    --build-arg "VCS_REF=${VCS_REF}" \
-    --build-arg "BUILD_DATE=${BUILD_DATE}" \
-    --build-arg "BASE_DIGEST=${BASE_INDEX_DIGEST}"
-  case "${mode}" in
-    on)
-      if [ -n "${CACHE_FROM_READY}" ]; then
-        set -- "$@" --cache-from "type=registry,ref=${CACHE_REF}"
-      fi
-      set -- "$@" --cache-to "type=registry,ref=${CACHE_REF},mode=${CACHE_MODE}"
-      ;;
-    off) set -- "$@" --no-cache ;;
-    *) : ;;
-  esac
-  set -- "$@" --provenance=mode=min --sbom=false -f "${DOCKERFILE_GIO}" --push .
-  with_heartbeat '构建镜像' docker buildx build "$@"
-)
+  build_image() (
+    mode=$1
+    set -- \
+      -t "${GIO_IMAGE}:${STAMP}-linux-${ARCH}" \
+      --platform "linux/${ARCH}" \
+      --build-arg "GOLANG_IMAGE=${IMAGE}:${STAMP}" \
+      --build-arg "GIO_VERSION=${GIO_VERSION}" \
+      --build-arg "IMAGE_VERSION=${STAMP}" \
+      --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
+      --build-arg "VCS_REF=${VCS_REF}" \
+      --build-arg "BUILD_DATE=${BUILD_DATE}" \
+      --build-arg "BASE_DIGEST=${BASE_INDEX_DIGEST}"
+    case "${mode}" in
+      on)
+        if [ -n "${CACHE_FROM_READY}" ]; then
+          set -- "$@" --cache-from "type=registry,ref=${CACHE_REF}"
+        fi
+        set -- "$@" --cache-to "type=registry,ref=${CACHE_REF},mode=${CACHE_MODE}"
+        ;;
+      off) set -- "$@" --no-cache ;;
+      *) : ;;
+    esac
+    set -- "$@" --provenance=mode=min --sbom=false -f "${DOCKERFILE_GIO}" --push .
+    with_heartbeat '构建镜像' docker buildx build "$@"
+  )
 
-info "构建 ${GIO_IMAGE}:${STAMP}（${PLATFORMS}）"
-if [ "${CACHE}" = "off" ]; then
-  build_image off || die "gio 镜像 docker buildx build 失败（CACHE=off）"
-elif ! build_image on; then
-  # 有的 registry 不接受 buildx 的缓存清单，缓存导出在镜像推完之后才报错。
-  warn "带缓存的构建失败：可能是 registry 不支持 buildx 缓存清单，去掉缓存重试一次"
-  build_image plain || die "gio 镜像 docker buildx build 失败"
+  info "构建 ${GIO_IMAGE}:${STAMP}-linux-${ARCH}（linux/${ARCH}）"
+  if [ "${CACHE}" = "off" ]; then
+    build_image off || die "gio 镜像 docker buildx build 失败（CACHE=off）"
+  elif ! build_image on; then
+    # 有的 registry 不接受 buildx 的缓存清单，缓存导出在镜像推完之后才报错。
+    warn "带缓存的构建失败：可能是 registry 不支持 buildx 缓存清单，去掉缓存重试一次"
+    build_image plain || die "gio 镜像 docker buildx build 失败"
+  fi
+
+  ARCH_DIGEST="$(docker buildx imagetools inspect "${GIO_IMAGE}:${STAMP}-linux-${ARCH}" \
+    --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+  [ -n "${ARCH_DIGEST}" ] || die "无法读取 ${GIO_IMAGE}:${STAMP}-linux-${ARCH} 的 manifest digest"
+  info "linux/${ARCH} digest ${ARCH_DIGEST}"
+
+  echo "=============================="
+  echo "✅ 单架构构建完成 ${GIO_IMAGE}:${STAMP}-linux-${ARCH}"
+  echo "=============================="
+  exit 0
 fi
 
 # ---------- imagetools create 重试包装 ----------
@@ -445,10 +481,10 @@ fi
 # manifest 是幂等的：重试 3 次、间隔 5s/10s，全失败才交给调用方 die。
 create_tag_with_retry() (
   tag=$1
-  src=$2
+  shift
   attempt=1
   while [ "${attempt}" -le 3 ]; do
-    if docker buildx imagetools create -t "${tag}" "${src}"; then
+    if docker buildx imagetools create -t "${tag}" "$@"; then
       return 0
     fi
     if [ "${attempt}" -eq 3 ]; then
@@ -461,7 +497,22 @@ create_tag_with_retry() (
   return 1
 )
 
-# ---------- 9. 从同一 manifest 派生单平台标签 ----------
+# ---------- 9. 合并多架构清单（STAGE=merge） ----------
+DIGEST_AMD64="$(docker buildx imagetools inspect "${GIO_IMAGE}:${STAMP}-linux-amd64" \
+  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+DIGEST_ARM64="$(docker buildx imagetools inspect "${GIO_IMAGE}:${STAMP}-linux-arm64" \
+  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+[ -n "${DIGEST_AMD64}" ] || die "找不到 ${GIO_IMAGE}:${STAMP}-linux-amd64（amd64 构建可能未完成）"
+[ -n "${DIGEST_ARM64}" ] || die "找不到 ${GIO_IMAGE}:${STAMP}-linux-arm64（arm64 构建可能未完成）"
+
+info "合并 ${GIO_IMAGE}:${STAMP}"
+info "  amd64 ${DIGEST_AMD64}"
+info "  arm64 ${DIGEST_ARM64}"
+create_tag_with_retry "${GIO_IMAGE}:${STAMP}" \
+  "${GIO_IMAGE}@${DIGEST_AMD64}" "${GIO_IMAGE}@${DIGEST_ARM64}" \
+  || die "合并 ${GIO_IMAGE}:${STAMP} 失败（已重试 3 次）"
+
+# ---------- 10. 派生单平台标签 ----------
 for arch in amd64 arm64; do
   digest="$(manifest_digest_for "${GIO_IMAGE}:${STAMP}" "${arch}")"
   [ -n "${digest}" ] || die "未在 ${GIO_IMAGE}:${STAMP} 中找到 linux/${arch} 条目"
@@ -470,7 +521,7 @@ for arch in amd64 arm64; do
   info "派生 ${GIO_IMAGE}:${STAMP}-linux-${arch} ← ${digest}"
 done
 
-# ---------- 10. 冒烟测试（amd64） ----------
+# ---------- 11. 冒烟测试（amd64） ----------
 docker pull --platform linux/amd64 "${GIO_IMAGE}:${STAMP}" \
   || die "拉取 ${GIO_IMAGE}:${STAMP} 失败，latest 未提升"
 info "冒烟测试 ${GIO_IMAGE}:${STAMP}（linux/amd64）"
@@ -565,7 +616,7 @@ label_version="$(docker image inspect \
 [ "${label_version}" = "${STAMP}" ] \
   || die "gio OCI label 校验失败：org.opencontainers.image.version=${label_version:-<空>}，期望 ${STAMP}"
 
-# ---------- 11. 提升可变标签（冒烟通过、且基础镜像的移动标签已就位） ----------
+# ---------- 12. 提升可变标签（冒烟通过、且基础镜像的移动标签已就位） ----------
 # 先确认 golang:<tag> 也指向本次 <go 版本>，避免 gio 的 latest 跑到基础镜像前面。
 for tag in "${MINOR}" latest; do
   # inspect 读失败不能当成「基座未对齐」静默跳过：重试 3 次仍读不到时打明确告警。
@@ -593,7 +644,7 @@ for tag in "${MINOR}" latest; do
   info "提升 ${GIO_IMAGE}:${tag} → ${STAMP}"
 done
 
-# ---------- 12. 汇总元数据 ----------
+# ---------- 13. 汇总元数据 ----------
 GIO_INDEX_DIGEST="$(docker buildx imagetools inspect "${GIO_IMAGE}:${STAMP}" \
   --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
 GIO_DIGEST_SHORT="$(printf '%s' "${GIO_INDEX_DIGEST#sha256:}" | cut -c1-12)"

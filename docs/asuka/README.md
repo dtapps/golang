@@ -83,7 +83,7 @@ docker run --rm -v "$PWD":/src -w /src ghcr.io/dtapps/golang/asuka:latest xvfb-r
 ## CI 触发
 
 - CNB：`.cnb/workflows/build-asuka.yml`，定时任务暂时停用，仅用「打包 Golang + asuka 镜像（多架构）」按钮手动触发，可填 `version` / `asuka_version`。
-- GitHub：`.github/workflows/build-asuka.yml`，每天 **03:05 UTC（北京 11:05）** 定时触发，对应 cron `5 3 * * *`，排在 build-viva（02:05 UTC）之后 1 小时；手动触发同样可填 `version` / `asuka_version`。
+- GitHub：`.github/workflows/build-asuka.yml`，每天 **11:05 UTC** 定时触发，对应 cron `5 11 * * *`，排在 build-viva（10:05 UTC）之后 1 小时；手动触发同样可填 `version` / `asuka_version`。
 
 ## 元数据与徽章
 

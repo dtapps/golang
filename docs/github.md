@@ -13,7 +13,7 @@ GitHub 侧不 `source` CNB 的脚本，也不与它共用 Dockerfile：
 | 流水线     | `.cnb.yml` + `.cnb/workflows/`                                                                                                                                                                                   | `.github/workflows/`                                                                                                                                                                                                |
 | 元数据     | `.cnb/annotation{,-fnpack,-wails3,-wails2,-fyne,-mygo,-gio,-nsgo,-viva,-asuka}.json`                                                                                                                             | `.github/annotation{,-fnpack,-wails3,-wails2,-fyne,-mygo,-gio,-nsgo,-viva,-asuka}.json`                                                                                                                             |
 
-各自独立而不是共用的原因：两侧的标签规则、冒烟断言是同构的，但平台胶水完全不同——CNB 读 `CNB_*` 变量、用 `##[set-output]`、写 commit annotation；GitHub 读 Actions 上下文、写 Step Summary/artifact、用 QEMU + buildx。共用意味着任何一侧改平台细节都要考虑另一侧。
+各自独立而不是共用的原因：两侧的标签规则、冒烟断言是同构的，但平台胶水完全不同——CNB 读 `CNB_*` 变量、用 `##[set-output]`、写 commit annotation；GitHub 读 Actions 上下文、写 Step Summary/artifact、用原生 amd64/arm64 Runner + buildx。共用意味着任何一侧改平台细节都要考虑另一侧。
 
 代价只有一条，且是硬性规则：**改镜像内容、标签规则、冒烟断言时，两份都要改**（见 [CONTRIBUTING](../CONTRIBUTING.md)）。只改平台胶水时各改各的。
 
@@ -59,24 +59,27 @@ fork 后自动推到 `ghcr.io/<你的账号>/golang`，rename 仓库也不需要
 ### `build-golang.yml`
 
 - 触发：`schedule` / `workflow_dispatch`
-- `build` 作业：检出 → 释放磁盘 → QEMU → buildx → `source .github/scripts/build-golang.sh` → Step Summary → artifact
-- 超时：180 分钟
+- `build` 作业：矩阵 `amd64`（ubuntu-26.04）/ `arm64`（ubuntu-26.04-arm）→ 检出 → `prepare.sh` → buildx → `source .github/scripts/build-golang.sh`（`STAGE=build`），推 `<go 版本>-linux-<arch>`
+- `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-golang.sh`（`STAGE=merge`）→ Step Summary → artifact
+- 超时：build 180 分钟 / merge 120 分钟
 
 ### `build-fnpack.yml`
 
 - 触发：
-  - `schedule`：每天 19:05 UTC（北京 03:05），比 `build-golang` 晚 3 小时
+  - `schedule`：每天 03:05 UTC，比 `build-golang` 晚 3 小时
   - `workflow_dispatch`：手动，要求对应版本的基础镜像已存在；可填 `version` / `fnpack_version`
-- `build` 作业：检出 → 释放磁盘 → QEMU → buildx → `source .github/scripts/build-fnpack.sh` → Step Summary → artifact
-- 超时：90 分钟
+- `build` 作业：矩阵 `amd64`（ubuntu-26.04）/ `arm64`（ubuntu-26.04-arm）→ 检出 → `prepare.sh` → buildx → `source .github/scripts/build-fnpack.sh`（`STAGE=build`），推 `<go 版本>-linux-<arch>`
+- `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-fnpack.sh`（`STAGE=merge`）→ Step Summary → artifact
+- 超时：build 180 分钟 / merge 120 分钟
 
 ### `build-wails3.yml`
 
 - 触发：
-  - `schedule`：每天 20:05 UTC（北京 04:05），比 `build-fnpack` 再晚 1 小时
+  - `schedule`：每天 04:05 UTC，比 `build-fnpack` 再晚 1 小时
   - `workflow_dispatch`：手动，要求对应版本的基础镜像已存在；可填 `version` / `wails3_version`
-- `build` 作业：检出 → 释放磁盘 → QEMU → buildx → `source .github/scripts/build-wails3.sh` → Step Summary → artifact
-- 超时：120 分钟（`go install` 要按 amd64 + arm64 各编译一遍 wails3 CLI，arm64 那趟走 QEMU）
+- `build` 作业：矩阵 `amd64`（ubuntu-26.04）/ `arm64`（ubuntu-26.04-arm）→ 检出 → `prepare.sh` → buildx → `source .github/scripts/build-wails3.sh`（`STAGE=build`），推 `<go 版本>-linux-<arch>`
+- `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-wails3.sh`（`STAGE=merge`）→ Step Summary → artifact
+- 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍）
 
 `wails3_version` 留空时脚本先 `go list -m github.com/wailsapp/wails/v3@latest` 解析最新稳定 tag（如 `v3.1.0`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析（层缓存随之失效）。策略细节见 [wails3/README.md](wails3/README.md#wails3-版本策略)。
 
@@ -85,72 +88,79 @@ fork 后自动推到 `ghcr.io/<你的账号>/golang`，rename 仓库也不需要
 ### `build-wails2.yml`
 
 - 触发：
-  - `schedule`：每天 21:05 UTC（北京 05:05），比 `build-wails3` 晚 1 小时
+  - `schedule`：每天 05:05 UTC，比 `build-wails3` 晚 1 小时
   - `workflow_dispatch`：手动，要求对应版本的基础镜像已存在；可填 `version` / `wails2_version`
-- `build` 作业：检出 → 释放磁盘 → QEMU → buildx → `source .github/scripts/build-wails2.sh` → Step Summary → artifact
-- 超时：120 分钟（`go install` 要按 amd64 + arm64 各编译一遍 wails CLI，arm64 那趟走 QEMU）
+- `build` 作业：矩阵 `amd64`（ubuntu-26.04）/ `arm64`（ubuntu-26.04-arm）→ 检出 → `prepare.sh` → buildx → `source .github/scripts/build-wails2.sh`（`STAGE=build`），推 `<go 版本>-linux-<arch>`
+- `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-wails2.sh`（`STAGE=merge`）→ Step Summary → artifact
+- 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍）
 
 `wails2_version` 留空时脚本先 `go list -m github.com/wailsapp/wails/v2@latest` 解析最新稳定 tag（如 `v2.17.1`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析。镜像装 GTK3 / WebKit2GTK 4.1，构建应用时要加 `-tags webkit2_41`。
 
 ### `build-fyne.yml`
 
 - 触发：
-  - `schedule`：每天 22:05 UTC（北京 06:05），比 `build-wails3` 晚 2 小时
+  - `schedule`：每天 06:05 UTC，比 `build-wails3` 晚 2 小时
   - `workflow_dispatch`：手动，要求对应版本的基础镜像已存在；可填 `version` / `fyne_version`
-- `build` 作业：检出 → 释放磁盘 → QEMU → buildx → `source .github/scripts/build-fyne.sh` → Step Summary → artifact
-- 超时：120 分钟（`go install` 要按 amd64 + arm64 各编译一遍 fyne CLI，arm64 那趟走 QEMU）
+- `build` 作业：矩阵 `amd64`（ubuntu-26.04）/ `arm64`（ubuntu-26.04-arm）→ 检出 → `prepare.sh` → buildx → `source .github/scripts/build-fyne.sh`（`STAGE=build`），推 `<go 版本>-linux-<arch>`
+- `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-fyne.sh`（`STAGE=merge`）→ Step Summary → artifact
+- 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍）
 
 `fyne_version` 留空时脚本先 `go list -m fyne.io/tools@latest` 解析最新稳定 tag（如 `v1.7.4`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析。镜像装 OpenGL / X11 / Wayland 开发包，构建 Fyne 应用不需要额外 build tag。注意 `fyne.io/tools` 把 `v1.26.0` / `v1.26.1` 标了 retract（上游误发），不要把它们当成新版本。
 
 ### `build-mygo.yml`
 
 - 触发：
-  - `schedule`：每天 23:05 UTC（北京 07:05），比 `build-fyne` 再晚 1 小时
+  - `schedule`：每天 07:05 UTC，比 `build-fyne` 再晚 1 小时
   - `workflow_dispatch`：手动，要求对应版本的基础镜像已存在；可填 `version` / `mygo_version` / `bun_version`
-- `build` 作业：检出 → 释放磁盘 → QEMU → buildx → `source .github/scripts/build-mygo.sh` → Step Summary → artifact
-- 超时：120 分钟（`go install` 要按 amd64 + arm64 各编译一遍 mygo CLI，arm64 那趟走 QEMU；还要装 bun）
+- `build` 作业：矩阵 `amd64`（ubuntu-26.04）/ `arm64`（ubuntu-26.04-arm）→ 检出 → `prepare.sh` → buildx → `source .github/scripts/build-mygo.sh`（`STAGE=build`），推 `<go 版本>-linux-<arch>`
+- `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-mygo.sh`（`STAGE=merge`）→ Step Summary → artifact
+- 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍；还要装 bun）
 
 `mygo_version` 留空时脚本先 `go list -m github.com/egoist/mygo@latest` 解析最新稳定 tag（如 `v0.8.1`）再传进 `--build-arg`，`bun_version` 留空时用 `npm view bun version` 解析（如 `1.4.4`）；解析失败都回退 `latest`，由 Dockerfile 在构建时解析。镜像装 GTK3 / WebKitGTK 4.1 开发包与无头运行库，mygo 的 Linux 后端纯 Go、运行期 `dlopen`，编译应用不需要额外 build tag。
 
 ### `build-gio.yml`
 
 - 触发：
-  - `schedule`：每天 00:05 UTC（北京 08:05），比 `build-mygo` 再晚 1 小时
+  - `schedule`：每天 08:05 UTC，比 `build-mygo` 再晚 1 小时
   - `workflow_dispatch`：手动，要求对应版本的基础镜像已存在；可填 `version` / `gio_version`
-- `build` 作业：检出 → 释放磁盘 → QEMU → buildx → `source .github/scripts/build-gio.sh` → Step Summary → artifact
-- 超时：120 分钟（`go install` 要按 amd64 + arm64 各编译一遍 `gogio`，arm64 那趟走 QEMU；还要在构建期真实编译一个最小 Gio 程序校验 cgo 依赖）
+- `build` 作业：矩阵 `amd64`（ubuntu-26.04）/ `arm64`（ubuntu-26.04-arm）→ 检出 → `prepare.sh` → buildx → `source .github/scripts/build-gio.sh`（`STAGE=build`），推 `<go 版本>-linux-<arch>`
+- `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-gio.sh`（`STAGE=merge`）→ Step Summary → artifact
+- 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍；还要在构建期真实编译一个最小 Gio 程序校验 cgo 依赖）
 
 `gio_version` 留空时脚本先 `go list -m gioui.org/cmd@latest` 解析最新稳定 tag（如 `v0.10.3`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析。变体叫 gio，CLI 叫 `gogio`（模块 `gioui.org/cmd`），不是 `gio`；`gogio` 是打包工具（android / ios / tvos / js / windows / macos），没有 linux 目标也没有 `version` 子命令，所以冒烟测试不跑 `gogio version`，而是用 `go version -m "$(command -v gogio)"` 取 `gioui.org/cmd` 的模块版本比对。镜像装 EGL/GLES、X11、Wayland、Vulkan 开发包与无头运行库，Linux 桌面程序就是普通 `go build` + cgo，构建时不需要额外 build tag。
 
 ### `build-nsgo.yml`
 
 - 触发：
-  - `schedule`：每天 01:05 UTC（北京 09:05），比 `build-gio` 再晚 1 小时
+  - `schedule`：每天 09:05 UTC，比 `build-gio` 再晚 1 小时
   - `workflow_dispatch`：手动，要求对应版本的基础镜像已存在；可填 `version` / `nsgo_version`
-- `build` 作业：检出 → 释放磁盘 → QEMU → buildx → `source .github/scripts/build-nsgo.sh` → Step Summary → artifact
-- 超时：120 分钟（`go install` 要按 amd64 + arm64 各编译一遍 nsgo CLI，arm64 那趟走 QEMU）
+- `build` 作业：矩阵 `amd64`（ubuntu-26.04）/ `arm64`（ubuntu-26.04-arm）→ 检出 → `prepare.sh` → buildx → `source .github/scripts/build-nsgo.sh`（`STAGE=build`），推 `<go 版本>-linux-<arch>`
+- `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-nsgo.sh`（`STAGE=merge`）→ Step Summary → artifact
+- 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍）
 
 `nsgo_version` 留空时脚本先 `go list -m github.com/nsgo-dev/nsgo@latest` 解析最新版本（上游无 tag，得到伪版本，如 `v0.0.0-20251115000000-abcdef123456`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析。模块路径是 `github.com/nsgo-dev/nsgo`（`github.com/oneo-me/nsgo` 会重定向到这里）。镜像装 GTK4 / WebKitGTK 6.0 / GStreamer 开发包与无头运行库，Linux 后端纯 Go、运行期 `dlopen`，编译应用不需要额外 build tag。
 
 ### `build-viva.yml`
 
 - 触发：
-  - `schedule`：每天 02:05 UTC（北京 10:05），比 `build-nsgo` 再晚 1 小时
+  - `schedule`：每天 10:05 UTC，比 `build-nsgo` 再晚 1 小时
   - `workflow_dispatch`：手动，要求对应版本的基础镜像已存在；可填 `version` / `viva_version`
-- `build` 作业：检出 → 释放磁盘 → QEMU → buildx → `source .github/scripts/build-viva.sh` → Step Summary → artifact
-- 超时：120 分钟（`go install` 要按 amd64 + arm64 各编译一遍 viva CLI，arm64 那趟走 QEMU）
+- `build` 作业：矩阵 `amd64`（ubuntu-26.04）/ `arm64`（ubuntu-26.04-arm）→ 检出 → `prepare.sh` → buildx → `source .github/scripts/build-viva.sh`（`STAGE=build`），推 `<go 版本>-linux-<arch>`
+- `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-viva.sh`（`STAGE=merge`）→ Step Summary → artifact
+- 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍）
 
-`viva_version` 留空时脚本先 `go list -m github.com/vivaui/viva@latest` 解析最新稳定 tag（如 `v0.6.4`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析。镜像装 XCB / Vulkan 开发包与无头运行库，另带 GTK3 / WebKit2GTK 4.1（可选的 `vivagtk` 构建标记用）；Linux 默认后端是 XCB + Vulkan，编译应用不需要额外 build tag。它距基座（16:05 UTC）已过十小时，脚本按常规等待基座标签最多 5 分钟。
+`viva_version` 留空时脚本先 `go list -m github.com/vivaui/viva@latest` 解析最新稳定 tag（如 `v0.6.4`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析。镜像装 XCB / Vulkan 开发包与无头运行库，另带 GTK3 / WebKit2GTK 4.1（可选的 `vivagtk` 构建标记用）；Linux 默认后端是 XCB + Vulkan，编译应用不需要额外 build tag。它距基座（00:05 UTC）已过十小时，脚本按常规等待基座标签最多 5 分钟。
 
 ### `build-asuka.yml`
 
 - 触发：
-  - `schedule`：每天 03:05 UTC（北京 11:05），比 `build-viva` 再晚 1 小时
+  - `schedule`：每天 11:05 UTC，比 `build-viva` 再晚 1 小时
   - `workflow_dispatch`：手动，要求对应版本的基础镜像已存在；可填 `version` / `asuka_version`
-- `build` 作业：检出 → 释放磁盘 → QEMU → buildx → `source .github/scripts/build-asuka.sh` → Step Summary → artifact
-- 超时：120 分钟（`go install` 要按 amd64 + arm64 各编译一遍 asuka CLI，arm64 那趟走 QEMU）
+- `build` 作业：矩阵 `amd64`（ubuntu-26.04）/ `arm64`（ubuntu-26.04-arm）→ 检出 → `prepare.sh` → buildx → `source .github/scripts/build-asuka.sh`（`STAGE=build`），推 `<go 版本>-linux-<arch>`
+- `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-asuka.sh`（`STAGE=merge`）→ Step Summary → artifact
+- 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍）
 
-`asuka_version` 留空时脚本先 `go list -m github.com/egoist/asuka@latest` 解析最新稳定 tag（如 `v0.1.1`），解析失败回退 `ASUKA_FALLBACK_VERSION`（`v0.1.0`），再由 Dockerfile 在构建时 `go install`；装不上时脚本还会自动降一个 patch 版本重试一次（只降一次），细节见 [asuka/README.md](asuka/README.md)。镜像装 GTK4 / libadwaita 开发包与无头运行库，编译 Linux 桌面应用不需要额外 build tag。asuka 是 pre-1.0 的实验项目、没有 `version` 子命令，冒烟用 `asuka --help`。它距基座（16:05 UTC）已过十一小时，是最后一个变体，脚本按常规等待基座标签最多 5 分钟。
+`asuka_version` 留空时脚本先 `go list -m github.com/egoist/asuka@latest` 解析最新稳定 tag（如 `v0.1.1`），解析失败回退 `ASUKA_FALLBACK_VERSION`（`v0.1.0`），再由 Dockerfile 在构建时 `go install`；装不上时脚本还会自动降一个 patch 版本重试一次（只降一次），细节见 [asuka/README.md](asuka/README.md)。镜像装 GTK4 / libadwaita 开发包与无头运行库，编译 Linux 桌面应用不需要额外 build tag。asuka 是 pre-1.0 的实验项目、没有 `version` 子命令，冒烟用 `asuka --help`。它距基座（00:05 UTC）已过十一小时，是最后一个变体，脚本按常规等待基座标签最多 5 分钟。
 
 ## 并发与排队
 
@@ -251,9 +261,9 @@ permissions:
 
 - `contents: read`：`actions/checkout` 检出源码。
 - `packages: write`：脚本对 GHCR 的三类写操作：
-  1. `docker buildx build --push` 推多架构 manifest list；
-  2. `--cache-to type=registry` 写 `<镜像>:buildcache` 缓存清单；
-  3. `docker buildx imagetools create` 派生 `<版本>-linux-{amd64,arm64}`，冒烟通过后提升 `<major.minor>` / `latest`。
+  1. `docker buildx build --push` 在 `build` 作业里推单架构 `<版本>-linux-<arch>`；
+  2. `--cache-to type=registry` 写 `<镜像>:buildcache-<arch>` 缓存清单；
+  3. `merge` 作业用 `docker buildx imagetools create` 合并 `<版本>` 多架构清单、派生 `<版本>-linux-{amd64,arm64}`，冒烟通过后提升 `<major.minor>` / `latest`。
 
   `write` 隐含 `read`：fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 还要 `imagetools inspect` 读基座 manifest digest。
 
@@ -267,12 +277,12 @@ permissions:
 |---------------|-------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
 | 镜像名来源    | `CNB_DOCKER_REGISTRY` + `CNB_REPO_SLUG_LOWERCASE`                                                                                   | `ghcr.io` + `GITHUB_REPOSITORY`                                                                                                               |
 | 登录          | `CNB_TOKEN_USER_NAME` / `CNB_TOKEN`                                                                                                 | `GITHUB_ACTOR` / `GITHUB_TOKEN`                                                                                                               |
-| 定时任务      | golang 00:05、fnpack 03:05、wails3 04:05、fyne 06:05、mygo 07:05、gio 08:05、nsgo 09:05、viva 10:05 Asia/Shanghai（asuka 暂时停用） | golang 16:05、fnpack 19:05、wails3 20:05、wails2 21:05、fyne 22:05、mygo 23:05、gio 00:05、nsgo 01:05、viva 02:05、asuka 03:05 UTC            |
-| 多架构        | docker 服务自带                                                                                                                     | `setup-qemu-action` + `setup-buildx-action`                                                                                                   |
+| 定时任务      | golang 00:05、fnpack 03:05、wails3 04:05、fyne 06:05、mygo 07:05、gio 08:05、nsgo 09:05、viva 10:05 Asia/Shanghai（asuka 暂时停用） | golang 00:05、fnpack 03:05、wails3 04:05、wails2 05:05、fyne 06:05、mygo 07:05、gio 08:05、nsgo 09:05、viva 10:05、asuka 11:05 UTC            |
+| 多架构        | docker 服务自带                                                                                                                     | 原生 amd64 / arm64 Runner 各建一半，`merge` 作业用 `imagetools create` 合并                                                                   |
 | GitHub 下载源 | `https://files.m.daocloud.io`                                                                                                       | 直连 `github.com` / `nodejs.org`                                                                                                              |
 | 容器内 git    | 运行时：`CI=true`、`CNB=true`、`GIT_SHIM_SAFE_DIRECTORY=true`（需显式传）时调用 git 写系统级 `safe.directory '*'`（git 包装）       | 运行时：`CI=true`、`GITHUB_ACTIONS=true`、`GIT_SHIM_SAFE_DIRECTORY=true`（action 自动带）时调用 git 写系统级 `safe.directory '*'`（git 包装） |
 | 元数据        | commit annotation                                                                                                                   | Step Summary + artifact                                                                                                                       |
-| 磁盘准备      | 无                                                                                                                                  | 删除预装 SDK，释放空间                                                                                                                        |
+| 磁盘准备      | 无                                                                                                                                  | `.github/scripts/prepare.sh` 删除预装 SDK，释放空间                                                                                           |
 
 ## 标签契约
 
@@ -290,7 +300,7 @@ latest                    latest
 
 ## 缓存
 
-与 CNB 侧同一套做法：buildx 层缓存写到 GHCR 的 `<镜像>:buildcache`，`mode=min`。
+与 CNB 侧同一套做法：buildx 层缓存写到 GHCR 的 `<镜像>:buildcache-<arch>`（amd64 / arm64 各一份），`mode=min`。
 
 - 没有用 `type=gha`：它需要 `ACTIONS_CACHE_URL` / `ACTIONS_RUNTIME_TOKEN`（脚本裸调 `docker buildx build` 时得自己暴露），且有 10GB 上限，这个镜像的缓存很容易顶到；registry 缓存和 CNB 侧对称，脚本结构不用改。
 - `mode=min` 只导出最终镜像里已有的层，缓存清单引用的 blob 与镜像层是同一批 digest，所以存储增量很小。GHCR 不会自动回收无人引用的 blob：工具升级后旧层会留在包里，长期需要偶尔清理。
@@ -333,5 +343,5 @@ golang 的 digest 在 `golang-annotation` artifact / Step Summary 里；fnpack /
 
 - **GHCR 推送 403**：检查 `packages: write` 与仓库 Settings → Actions 权限。
 - **大写仓库名**：GHCR 要求包名小写，脚本会提前拦截。
-- **arm64 构建报 exec format error**：检查 `setup-qemu-action` 是否在 buildx 之前。
-- **磁盘不足**：确认「释放磁盘空间」步骤存在；不要在同一 runner 上并行跑其他重构建。
+- **arm64 构建报 exec format error**：确认矩阵走的是 `ubuntu-26.04-arm` 原生 Runner，而不是在 amd64 上跨架构构建。
+- **磁盘不足**：确认「准备 Runner」步骤（调用 `.github/scripts/prepare.sh`）存在；不要在同一 runner 上并行跑其他重构建。

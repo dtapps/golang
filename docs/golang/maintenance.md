@@ -3,7 +3,7 @@
 ## 日常构建
 
 - CNB：每天 00:05（Asia/Shanghai）构建 golang 基础镜像，03:05 构建 fnpack（与基座间隔 3 小时），之后依次是 04:05 wails3、06:05 fyne、07:05 mygo、08:05 gio、09:05 nsgo、10:05 viva；wails2 / asuka 定时暂时停用。
-- GitHub：每天 16:05 UTC（北京 00:05）构建 golang 基础镜像，19:05 UTC（北京 03:05）构建 fnpack，之后依次是 20:05 UTC（北京 04:05）wails3、21:05 UTC（北京 05:05）wails2、22:05 UTC（北京 06:05）fyne、23:05 UTC（北京 07:05）mygo、00:05 UTC（北京 08:05）gio、01:05 UTC（北京 09:05）nsgo、02:05 UTC（北京 10:05）viva、03:05 UTC（北京 11:05）asuka。
+- GitHub：每天 00:05 UTC 构建 golang 基础镜像，03:05 UTC 构建 fnpack，之后依次是 04:05 UTC wails3、05:05 UTC wails2、06:05 UTC fyne、07:05 UTC mygo、08:05 UTC gio、09:05 UTC nsgo、10:05 UTC viva、11:05 UTC asuka。
 
 > **wails2 定时策略**：wails2 是旧版（Wails v2），仓库已有新版 wails3 镜像，但编译 Wails v2 项目仍需要它。CNB 侧定时暂时停用，改为按需手动触发（`.cnb/workflows/build-wails2.yml` 的 `main` 已注释）；GitHub 侧已恢复每日定时（公开仓库 Actions 免费），每天 05:05（北京）构建。已推送的 `.../wails2` 镜像、两份 `Dockerfile.wails2` 与两份 `build-wails2.sh` 全部保留。wails3 用的是 GTK4/WebKitGTK 6.0 + `wails3` CLI，wails2 用的是 GTK3/WebKit2GTK 4.1 + `wails` CLI（构建还要 `-tags webkit2_41`），两者不通用。
 
@@ -81,7 +81,7 @@ https://static2.fnnas.com/fnpack/fnpack-<版本>-linux-<arch>
 
 ## 升级 wails3
 
-**通常什么都不用做**：两份 `Dockerfile.wails3` 的 `WAILS3_VERSION` 默认是 `latest`，每次定时构建都会先用 `go list -m github.com/wailsapp/wails/v3@latest` 解析上游最新稳定 tag，再 `go install` 那个具体版本。上游发了新版，第二天（CNB 04:05 / GitHub 20:05 UTC）自动进镜像，版本号会写进元数据 `wails3_version` 与徽章。
+**通常什么都不用做**：两份 `Dockerfile.wails3` 的 `WAILS3_VERSION` 默认是 `latest`，每次定时构建都会先用 `go list -m github.com/wailsapp/wails/v3@latest` 解析上游最新稳定 tag，再 `go install` 那个具体版本。上游发了新版，第二天（CNB 04:05 / GitHub 04:05 UTC）自动进镜像，版本号会写进元数据 `wails3_version` 与徽章。
 
 需要人工介入的两种情况：
 
@@ -98,7 +98,7 @@ wails3 版本**不占标签**：`golang/wails3:<go 版本>` 永远是「该 Go �
 
 ## 升级 fyne
 
-**通常什么都不用做**：两份 `Dockerfile.fyne` 的 `FYNE_VERSION` 默认是 `latest`，每次定时构建都会先用 `go list -m fyne.io/tools@latest` 解析上游最新稳定 tag，再 `go install` 那个具体版本。上游发了新版，第二天（CNB 06:05 / GitHub 22:05 UTC）自动进镜像，版本号会写进元数据 `fyne_version` 与徽章。
+**通常什么都不用做**：两份 `Dockerfile.fyne` 的 `FYNE_VERSION` 默认是 `latest`，每次定时构建都会先用 `go list -m fyne.io/tools@latest` 解析上游最新稳定 tag，再 `go install` 那个具体版本。上游发了新版，第二天（CNB 06:05 / GitHub 06:05 UTC）自动进镜像，版本号会写进元数据 `fyne_version` 与徽章。
 
 > fyne CLI 的模块是 `fyne.io/tools`。上游把 `v1.26.0` / `v1.26.1` 标了 retract（误发），解析结果里出现它们时不要当成新版本。
 
@@ -146,7 +146,7 @@ nsgo 镜像只有一条版本线：手动触发 `build-nsgo` 并填 `nsgo_versio
   go list -m -f '{{.Version}}' github.com/nsgo-dev/nsgo@latest
   ```
 
-  上游**没有 tag**，`@latest` 解析出来是伪版本（`v0.0.0-<时间>-<哈希>`）。这属正常：层缓存键跟着伪版本走，上游一有新提交伪版本就变，下一次定时构建（CNB 09:05 / GitHub 01:05 UTC）会重建对应层并更新 `nsgo_version`。
+  上游**没有 tag**，`@latest` 解析出来是伪版本（`v0.0.0-<时间>-<哈希>`）。这属正常：层缓存键跟着伪版本走，上游一有新提交伪版本就变，下一次定时构建（CNB 09:05 / GitHub 09:05 UTC）会重建对应层并更新 `nsgo_version`。
 - 升级 GTK4 / WebKitGTK 6.0 / GStreamer 运行依赖时改两份 `Dockerfile.nsgo` 的 apt 列表，并同步 `pkg-config --exists` 断言（`gtk4` / `webkitgtk-6.0` / `glib-2.0` / `gobject-2.0` / `gio-2.0` / `pango` / `pangocairo` / `cairo` / `cairo-gobject` / `fontconfig` / `gdk-pixbuf-2.0` / `gstreamer-1.0` / `gstreamer-app-1.0` / `gstreamer-video-1.0`）与 `ldconfig -p` 断言（`libgtk-4.so.1` / `libwebkitgtk-6.0.so.4` / `libgstreamer-1.0.so.0` 等），两份 `build-nsgo.sh` 的冒烟段也要跟着改。
 - 媒体播放能力靠 GStreamer 插件：冒烟会跑 `gst-inspect-1.0 avdec_h264` 与 `avdec_aac`，升级 `gstreamer1.0-libav` 后这两个断言仍要能通过。
 - 上游改了模块路径（`github.com/oneo-me/nsgo` 会重定向）或 CLI 子命令时，两份 Dockerfile 的 `go install` 路径、两份脚本的 `go version -m` 正则与 `nsgo --help` 断言要一起改。
@@ -161,7 +161,7 @@ viva 镜像只有一条版本线：手动触发 `build-viva` 并填 `viva_versio
   go list -m -f '{{.Version}}' github.com/vivaui/viva@latest
   ```
 
-  上游有 tag，`@latest` 解析出具体版本；上游发版后第二天（CNB 10:05 / GitHub 02:05 UTC）自动进镜像。
+  上游有 tag，`@latest` 解析出具体版本；上游发版后第二天（CNB 10:05 / GitHub 10:05 UTC）自动进镜像。
 - viva 是最后一个变体，定时距基座已过十小时，脚本等基座标签的上限与其它变体一样是 5 分钟。
 - 升级 XCB / Vulkan / GTK3 / WebKit2GTK 4.1 运行依赖时改两份 `Dockerfile.viva` 的 apt 列表，并同步 `pkg-config --exists` 断言（`xcb` / `xcb-randr` / `xcb-sync` / `xcb-cursor` / `x11` / `x11-xcb` / `xkbcommon` / `xkbcommon-x11` / `vulkan` / `fontconfig` / `glib-2.0` / `gobject-2.0` / `gio-2.0` / `pango` / `pangocairo` / `cairo` / `gdk-pixbuf-2.0` / `gtk+-3.0` / `webkit2gtk-4.1`）与 `ldconfig -p` 断言（`libxcb.so.1` / `libvulkan.so.1` / `libgtk-3.so.0` / `libwebkit2gtk-4.1.so.0` 等），两份 `build-viva.sh` 的冒烟段也要跟着改。
 - Vulkan 光有加载器不够：冒烟还会确认 `/usr/share/vulkan/icd.d` 下有 ICD JSON（`mesa-vulkan-drivers` 的 lavapipe），换驱动包时别把这条丢掉。

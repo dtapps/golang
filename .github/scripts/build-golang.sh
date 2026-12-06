@@ -1,7 +1,13 @@
 #!/bin/sh
 # ===================================================================
-# GitHub Actions 专用（build-golang 工作流）：多架构
-# （linux/amd64 + linux/arm64）构建并推送 golang 基础镜像到 GHCR：
+# GitHub Actions 专用（build-golang 工作流）：两阶段构建 golang 基础镜像到 GHCR：
+#
+#   STAGE=build → 两个原生 Runner 并行，各构建一个架构（不用 QEMU 跨架构）：
+#                  ubuntu-26.04     → linux/amd64
+#                  ubuntu-26.04-arm → linux/arm64
+#                  分别推 <go 版本>-linux-<arch>
+#   STAGE=merge → 把两个单架构清单合并成 <go 版本>，派生标签、冒烟、
+#                  提升 <major.minor> / latest、写元数据
 #
 #   ghcr.io/<owner>/<repo>  → golang（不含 fnpack）
 #
@@ -35,8 +41,8 @@
 #      缓存键永远不变，层会一直命中第一次构建的产物，工具再也不升级。
 #      所以构建前先在基础镜像里把 latest 解析成 v1.31.1 这种具体版本号，
 #      再以 --build-arg 传入：上游没发新版就全命中（只拉基座 + 冒烟），
-#      发新版才重建对应那一层。缓存本身走 <镜像>:buildcache（跨 runner）。
-#      CACHE=off 可关闭缓存并强制全量重建。
+#      发新版才重建对应那一层。缓存按架构写到 <镜像>:buildcache-<arch>，
+#      两个原生 Runner 各自一份。CACHE=off 可关闭缓存并强制全量重建。
 #
 # 依赖：docker buildx（setup-buildx-action 提供）、jq 可选（体积精确求和）。
 # ===================================================================
@@ -45,7 +51,8 @@ set -eu
 
 # ---------- 常量 ----------
 DOCKERFILE_GOLANG=".github/docker/Dockerfile.golang"
-PLATFORMS="linux/amd64,linux/arm64"
+STAGE="${STAGE:-}"
+ARCH="${ARCH:-}"
 EPOCH_DATE="1970-01-01T00:00:00Z"
 # 1 MiB：正常构建镜像不可能低于此值，低于说明拿到的不是镜像清单
 MIN_IMAGE_BYTES=1048576
@@ -314,7 +321,7 @@ esac
 RESOLVE_EOF
   resolve_b64="$(base64 <"${resolve_tmp}" | tr -d '\n')"
   rm -f "${resolve_tmp}"
-  set -- --rm --platform linux/amd64 \
+  set -- --rm \
     -e "GO_TOOL_MODULES=${GO_TOOL_MODULES}" \
     -e "GITHUB_MIRROR=" \
     -e "NODE_MIRROR=" \
@@ -368,14 +375,33 @@ case "${IMAGE}" in
   *[[:upper:]]*) die "IMAGE 不能含大写字母：${IMAGE}" ;;
 esac
 
+case "${STAGE}" in
+  build | merge) : ;;
+  *) die "STAGE 只接受 build / merge，收到：${STAGE:-空}" ;;
+esac
+if [ "${STAGE}" = "build" ]; then
+  case "${ARCH}" in
+    amd64 | arm64) : ;;
+    *) die "STAGE=build 需要 ARCH=amd64 或 arm64，收到：${ARCH:-空}" ;;
+  esac
+else
+  [ -z "${ARCH}" ] || die "STAGE=merge 不接受 ARCH（收到：${ARCH}）"
+fi
+
 # 凭证只在本次构建内有效：结束时删掉登录态
 HOMEDIR="${HOME:-/root}"
 cleanup() { rm -f "$HOMEDIR/.docker/config.json"; }
 trap cleanup EXIT
 
-echo "=============================="
-echo "🔧 构建多架构 Golang 镜像（GHCR）"
-echo "=============================="
+if [ "${STAGE}" = "build" ]; then
+  echo "=============================="
+  echo "🔧 构建单架构 Golang 镜像（GHCR / linux-${ARCH}）"
+  echo "=============================="
+else
+  echo "=============================="
+  echo "🔗 合并多架构清单并发布 Golang 镜像（GHCR）"
+  echo "=============================="
+fi
 
 # ---------- 1. version 校验 ----------
 case "$version" in
@@ -401,7 +427,7 @@ GO_REF="${GO_VERSION}-${DEBIAN_VERSION}"
 
 # ---------- 3. 解析基座的实际 Go 版本与 digest ----------
 info "解析基座 golang:${GO_REF} 的实际版本"
-GO_REAL="$(docker run --rm --platform linux/amd64 "golang:${GO_REF}" go version 2>/dev/null \
+GO_REAL="$(docker run --rm "golang:${GO_REF}" go version 2>/dev/null \
   | sed -n 's/^go version go\([0-9][0-9.]*\) .*/\1/p' || true)"
 printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
   || die "无法解析 golang:${GO_REF} 的 Go 版本（得到：${GO_REAL:-空}），检查 Docker 服务与网络"
@@ -466,65 +492,74 @@ printf '%s' "${REGISTRY_TOKEN}" \
 docker buildx version || die "docker buildx 不可用"
 docker buildx inspect >/dev/null || die "buildx builder 不可用"
 
-# ---------- 7. 构建并推送 golang 基础镜像 ----------
-# 层缓存走 registry（<镜像>:buildcache），跨 runner 共享：
-#   命中   → apt / Node / go install 整段跳过，只剩拉基座、冒烟、推 manifest；
+# ---------- 7. 单架构构建（STAGE=build） ----------
+# 层缓存按架构写到 <镜像>:buildcache-<arch>：两个 Runner 并行构建，
+# 不能共用同一个缓存清单。
+#   命中   → apt / Node / go install 整段跳过，只剩拉基座、推单架构清单；
 #   未命中 → 只重建版本变了的那一层。
-CACHE_REF="${IMAGE}:${CACHE_REF_SUFFIX}"
-CACHE_FROM_READY=""
-if [ "${CACHE}" = "on" ]; then
-  if docker buildx imagetools inspect "${CACHE_REF}" >/dev/null 2>&1; then
-    CACHE_FROM_READY=yes
-    info "缓存源 ${CACHE_REF} 可读，本次尝试命中"
-  else
-    info "缓存源 ${CACHE_REF} 还不存在，本次只写不读"
+if [ "${STAGE}" = "build" ]; then
+  CACHE_REF="${IMAGE}:${CACHE_REF_SUFFIX}-${ARCH}"
+  CACHE_FROM_READY=""
+  if [ "${CACHE}" = "on" ]; then
+    if docker buildx imagetools inspect "${CACHE_REF}" >/dev/null 2>&1; then
+      CACHE_FROM_READY=yes
+      info "缓存源 ${CACHE_REF} 可读，本次尝试命中"
+    else
+      info "缓存源 ${CACHE_REF} 还不存在，本次只写不读"
+    fi
   fi
+
+  build_image() (
+    mode=$1
+    set -- \
+      -t "${IMAGE}:${STAMP}-linux-${ARCH}" \
+      --platform "linux/${ARCH}" \
+      --build-arg "GO_VERSION=${GO_VERSION}" \
+      --build-arg "DEBIAN_VERSION=${DEBIAN_VERSION}" \
+      --build-arg "IMAGE_VERSION=${STAMP}" \
+      --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
+      --build-arg "VCS_REF=${VCS_REF}" \
+      --build-arg "BUILD_DATE=${BUILD_DATE}" \
+      --build-arg "BASE_DIGEST=${BASE_DIGEST}"
+    for var in ${TOOL_VARS}; do
+      val="$(version_value "${var}")"
+      [ -n "${val}" ] || val="latest"
+      set -- "$@" --build-arg "${var}=${val}"
+    done
+    case "${mode}" in
+      on)
+        if [ -n "${CACHE_FROM_READY}" ]; then
+          set -- "$@" --cache-from "type=registry,ref=${CACHE_REF}"
+        fi
+        set -- "$@" --cache-to "type=registry,ref=${CACHE_REF},mode=${CACHE_MODE}"
+        ;;
+      off) set -- "$@" --no-cache ;;
+      *) : ;;
+    esac
+    set -- "$@" --provenance=mode=min --sbom=false -f "${DOCKERFILE_GOLANG}" --push .
+    with_heartbeat '构建镜像' docker buildx build "$@"
+  )
+
+  info "构建 ${IMAGE}:${STAMP}-linux-${ARCH}（linux/${ARCH}）"
+  if [ "${CACHE}" = "off" ]; then
+    build_image off || die "golang 镜像 docker buildx build 失败（CACHE=off）"
+  elif ! build_image on; then
+    # 有的 registry 不接受 buildx 的缓存清单（media type / 权限），而且缓存导出是在
+    # 镜像推完之后才报错。去掉缓存重试一次，别让当天的构建白跑。
+    warn "带缓存的构建失败：可能是 registry 不支持 buildx 缓存清单，去掉缓存重试一次"
+    build_image plain || die "golang 镜像 docker buildx build 失败"
+  fi
+
+  ARCH_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}-linux-${ARCH}" \
+    --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+  [ -n "${ARCH_DIGEST}" ] || die "无法读取 ${IMAGE}:${STAMP}-linux-${ARCH} 的 manifest digest"
+  info "linux/${ARCH} digest ${ARCH_DIGEST}"
+
+  echo "=============================="
+  echo "✅ 单架构构建完成 ${IMAGE}:${STAMP}-linux-${ARCH}"
+  echo "=============================="
+  exit 0
 fi
-
-build_image() (
-  mode=$1
-  set -- \
-    -t "${IMAGE}:${STAMP}" \
-    --platform "${PLATFORMS}" \
-    --build-arg "GO_VERSION=${GO_VERSION}" \
-    --build-arg "DEBIAN_VERSION=${DEBIAN_VERSION}" \
-    --build-arg "IMAGE_VERSION=${STAMP}" \
-    --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
-    --build-arg "VCS_REF=${VCS_REF}" \
-    --build-arg "BUILD_DATE=${BUILD_DATE}" \
-    --build-arg "BASE_DIGEST=${BASE_DIGEST}"
-  for var in ${TOOL_VARS}; do
-    val="$(version_value "${var}")"
-    [ -n "${val}" ] || val="latest"
-    set -- "$@" --build-arg "${var}=${val}"
-  done
-  case "${mode}" in
-    on)
-      if [ -n "${CACHE_FROM_READY}" ]; then
-        set -- "$@" --cache-from "type=registry,ref=${CACHE_REF}"
-      fi
-      set -- "$@" --cache-to "type=registry,ref=${CACHE_REF},mode=${CACHE_MODE}"
-      ;;
-    off) set -- "$@" --no-cache ;;
-    *) : ;;
-  esac
-  set -- "$@" --provenance=mode=min --sbom=false -f "${DOCKERFILE_GOLANG}" --push .
-  with_heartbeat '构建镜像' docker buildx build "$@"
-)
-
-info "构建 ${IMAGE}:${STAMP}（${PLATFORMS}）"
-if [ "${CACHE}" = "off" ]; then
-  build_image off || die "golang 镜像 docker buildx build 失败（CACHE=off）"
-elif ! build_image on; then
-  # 有的 registry 不接受 buildx 的缓存清单（media type / 权限），而且缓存导出是在
-  # 镜像推完之后才报错。去掉缓存重试一次，别让当天的构建白跑。
-  warn "带缓存的构建失败：可能是 registry 不支持 buildx 缓存清单，去掉缓存重试一次"
-  build_image plain || die "golang 镜像 docker buildx build 失败"
-fi
-
-GOLANG_INDEX_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}" \
-  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
-[ -n "${GOLANG_INDEX_DIGEST}" ] || die "无法读取 ${IMAGE}:${STAMP} 的 index digest"
 
 # ---------- imagetools create 重试包装 ----------
 # imagetools create 会把源清单及其 blob 流式复制到目标 tag，registry 刚写完缓存清单
@@ -532,10 +567,10 @@ GOLANG_INDEX_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}" \
 # manifest 是幂等的：重试 3 次、间隔 5s/10s，全失败才交给调用方 die。
 create_tag_with_retry() (
   tag=$1
-  src=$2
+  shift
   attempt=1
   while [ "${attempt}" -le 3 ]; do
-    if docker buildx imagetools create -t "${tag}" "${src}"; then
+    if docker buildx imagetools create -t "${tag}" "$@"; then
       return 0
     fi
     if [ "${attempt}" -eq 3 ]; then
@@ -548,7 +583,26 @@ create_tag_with_retry() (
   return 1
 )
 
-# ---------- 8. 从同一 manifest 派生单平台标签 ----------
+# ---------- 8. 合并多架构清单（STAGE=merge） ----------
+DIGEST_AMD64="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}-linux-amd64" \
+  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+DIGEST_ARM64="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}-linux-arm64" \
+  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+[ -n "${DIGEST_AMD64}" ] || die "找不到 ${IMAGE}:${STAMP}-linux-amd64（amd64 构建可能未完成）"
+[ -n "${DIGEST_ARM64}" ] || die "找不到 ${IMAGE}:${STAMP}-linux-arm64（arm64 构建可能未完成）"
+
+info "合并 ${IMAGE}:${STAMP}"
+info "  amd64 ${DIGEST_AMD64}"
+info "  arm64 ${DIGEST_ARM64}"
+create_tag_with_retry "${IMAGE}:${STAMP}" \
+  "${IMAGE}@${DIGEST_AMD64}" "${IMAGE}@${DIGEST_ARM64}" \
+  || die "合并 ${IMAGE}:${STAMP} 失败（已重试 3 次）"
+
+GOLANG_INDEX_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}" \
+  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+[ -n "${GOLANG_INDEX_DIGEST}" ] || die "无法读取 ${IMAGE}:${STAMP} 的 index digest"
+
+# ---------- 9. 从同一 manifest 派生单平台标签 ----------
 derive_arch_tags() {
   img=$1
   for arch in amd64 arm64; do
@@ -562,7 +616,7 @@ derive_arch_tags() {
 
 derive_arch_tags "${IMAGE}"
 
-# ---------- 9. 冒烟测试（amd64） ----------
+# ---------- 10. 冒烟测试（amd64） ----------
 docker pull --platform linux/amd64 "${IMAGE}:${STAMP}" \
   || die "拉取 ${IMAGE}:${STAMP} 失败，latest 未提升"
 info "冒烟测试 ${IMAGE}:${STAMP}（linux/amd64）"
@@ -702,14 +756,14 @@ label_version="$(docker image inspect \
 [ "${label_version}" = "${STAMP}" ] \
   || die "golang OCI label 校验失败：org.opencontainers.image.version=${label_version:-<空>}，期望 ${STAMP}"
 
-# ---------- 10. 提升可变标签（冒烟通过后才动） ----------
+# ---------- 11. 提升可变标签（冒烟通过后才动） ----------
 for tag in "${MINOR}" latest; do
   create_tag_with_retry "${IMAGE}:${tag}" "${IMAGE}:${STAMP}" \
     || die "提升 ${IMAGE}:${tag} 失败（已重试 3 次）"
   info "提升 ${IMAGE}:${tag} → ${STAMP}"
 done
 
-# ---------- 11. 汇总元数据 ----------
+# ---------- 12. 汇总元数据 ----------
 GOLANG_DIGEST_SHORT="$(printf '%s' "${GOLANG_INDEX_DIGEST#sha256:}" | cut -c1-12)"
 GOLANG_SIZE_AMD64="$(image_size_mb "${IMAGE}:${STAMP}" amd64)"
 GOLANG_SIZE_ARM64="$(image_size_mb "${IMAGE}:${STAMP}" arm64)"

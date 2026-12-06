@@ -162,7 +162,7 @@ docker buildx build \
   --push .   # 多架构只能推 registry 或 --load 单平台
 ```
 
-arm64 在 amd64 机器上依赖 QEMU/binfmt；GitHub workflow 用 `docker/setup-qemu-action`，CNB 的 docker 服务自带多架构支持。
+arm64 在 amd64 机器上依赖 QEMU/binfmt；CNB 的 docker 服务自带多架构支持。GitHub 侧不用 QEMU：`build` 作业在 `ubuntu-26.04`（amd64）与 `ubuntu-26.04-arm`（arm64）两个原生 Runner 上各构建一个架构（`STAGE=build`，推 `<版本>-linux-<arch>`），`merge` 作业再用 `docker buildx imagetools create` 合并成多架构清单。
 
 ## CI 构建流程
 
@@ -174,7 +174,7 @@ arm64 在 amd64 机器上依赖 QEMU/binfmt；GitHub workflow 用 `docker/setup-
 2. 起一次性容器执行 `go version`，得到实际版本（如 `1.27.3`）。
 3. 读取上游 `golang:<版本>-<代号>` 的 index digest。
 4. 再起一次性容器解析工具版本：Go 工具（含 Hugo）走 `go list -m`（模块路径见脚本里的 `GO_TOOL_MODULES`），UPX / Node.js 走各自的上游索引，pnpm 与 edgeone / wrangler / esa-cli 走 npm registry，得到 `v1.31.1` 这种具体版本号。**按来源逐个解析**：某一项失败只跳过它自己（回退 `latest` 并打警告），不会让整段解析崩掉——否则所有工具会一起退化成 `latest`，层缓存键永远不变、工具再也升不上去。解析脚本以 base64 随 `sh -c` 传给容器（不走 `sh -s` 的 stdin）：CNB 上 `docker run -i ... sh -s <<EOF` 可能拿到空 stdin，`sh` 读到空脚本静默退出 0，同样表现为「全部 latest」。解析结果为空时脚本会单独告警。
-5. 一次多架构构建并推送 `golang:<go 版本>`，工具版本以 `--build-arg` 传入。
+5. 构建并推送 `golang:<go 版本>`，工具版本以 `--build-arg` 传入（CNB 一次多架构构建；GitHub 拆成 `STAGE=build` 两个架构并行 + `STAGE=merge` 合并）。
 6. 派生 `<go 版本>-linux-{amd64,arm64}`。
 7. amd64 冒烟（工具链齐全、版本命令可执行、fnpack 不存在；顺带用 `dpkg-query` 取 `wixl` 版本带回来）。
 8. 校验 OCI `version` 标签。
@@ -350,7 +350,7 @@ viva 镜像：
 
 ### 缓存
 
-两侧都启用 **buildx 层缓存**，写到 `<镜像>:buildcache`（CNB 制品库 / GHCR 各一份），`mode=min`：单阶段构建，每一层都在最终镜像里，min 已覆盖整条链，而且不会产生没人引用的孤儿 blob。
+两侧都启用 **buildx 层缓存**，`mode=min`：CNB 写到 `<镜像>:buildcache`；GitHub 的 `build` 作业按架构写到 `<镜像>:buildcache-amd64` / `buildcache-arm64`。单阶段构建，每一层都在最终镜像里，min 已覆盖整条链，而且不会产生没人引用的孤儿 blob。
 
 工作方式：
 

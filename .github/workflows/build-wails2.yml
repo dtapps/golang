@@ -3,7 +3,7 @@
 #
 #   产物：ghcr.io/<owner>/<repo>/wails2  → golang + GTK3/WebKit2GTK 4.1 + wails CLI
 #
-#   基础镜像由 build-golang.yml 产出。定时任务已恢复（每天 05:05 Asia/Shanghai），
+#   基础镜像由 build-golang.yml 产出。定时任务已恢复（每天 05:05 UTC），
 #   同样要求 <go 版本> 标签已经存在。
 #
 #   实现：GitHub 侧独立维护一份（与 CNB 各自维护，不共用）
@@ -11,21 +11,25 @@
 #         · 构建脚本    .github/scripts/build-wails2.sh
 #         · 对照实现    .cnb/docker/Dockerfile.wails2 + .cnb/scripts/build-wails2.sh
 #
+#   构建：两个原生 Runner 并行，各构建一个架构（不用 QEMU 跨架构）：
+#         · ubuntu-26.04     → linux/amd64
+#         · ubuntu-26.04-arm → linux/arm64
+#         两者推 <版本>-linux-<arch> 后，merge job 合并成多架构清单。
+#
 #   版本：wails2 默认跟随上游最新稳定版（Dockerfile 的 WAILS2_VERSION=latest，
 #         脚本构建前解析成具体 tag 再传进 build-arg，层缓存才跟得上版本）。
 #         手动触发可以填 wails2_version 钉住（如 v2.17.1 / 2.17.1）。
 # ===================================================================
 # https://github.com/actions/runner-images
 # https://github.com/actions/checkout
-# https://github.com/docker/setup-qemu-action
 # https://github.com/docker/setup-buildx-action
 # https://github.com/actions/upload-artifact
 name: build-wails2
 
 on:
   schedule:
-    # 每天 05:05（Asia/Shanghai）= 21:05 UTC，排在 build-wails3（20:05 UTC）之后。
-    - cron: '5 21 * * *'
+    # 每天 05:05 UTC。GitHub 的 cron 只按 UTC 解析。
+    - cron: '5 5 * * *'
   workflow_dispatch:
     inputs:
       version:
@@ -41,7 +45,7 @@ on:
         type: string
 
 # contents: read   actions/checkout 检出源码。
-# packages: write  推镜像、写 buildcache 缓存清单、imagetools create 派生/提升标签；
+# packages: write  推镜像、写 buildcache-<arch> 缓存清单、imagetools create 派生/提升标签；
 #                  write 含 read，变体镜像还要读基座 manifest。
 # 显式声明后未列出的权限一律不授予；降成 read 会在推送阶段被拒。
 permissions:
@@ -60,45 +64,63 @@ concurrency:
 
 jobs:
   build:
+    name: build (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v7
+
+      - name: 准备 Runner
+        # 释放预装 SDK 的磁盘；amd64 / arm64 共用 .github/scripts/prepare.sh。
+        run: sh .github/scripts/prepare.sh
+
+      - name: 初始化 buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: 构建并推送单架构镜像（原生 ${{ matrix.arch }}）
+        # 镜像名、revision、source 等由脚本从 Actions 内置变量派生：
+        #   IMAGE         ← ghcr.io + GITHUB_REPOSITORY（小写）
+        #   REGISTRY_USER ← GITHUB_ACTOR
+        #   REVISION      ← GITHUB_SHA
+        #   IMAGE_SOURCE  ← https://github.com/<GITHUB_REPOSITORY>
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          version: ${{ inputs.version }}
+          wails2_version: ${{ inputs.wails2_version }}
+          STAGE: build
+          ARCH: ${{ matrix.arch }}
+        # 必须 source：脚本里的 export、trap 与退出码都留在当前 shell
+        run: |
+          source .github/scripts/build-wails2.sh
+
+  merge:
+    name: merge
+    needs: build
     runs-on: ubuntu-26.04
-    # go install 要按 amd64 + arm64 各编译一遍 wails CLI，arm64 那趟走 QEMU，
-    # 比 fnpack（只下载二进制）慢得多。
     timeout-minutes: 120
     steps:
       - name: 检出源码
         uses: actions/checkout@v7
 
-      - name: 释放磁盘空间
-        # runner 临时盘约 14 GiB：删掉无关的预装 SDK，避免构建期 no space left on device。
-        # 并发删除预装 SDK：串行会把四个目录的 unlink 耗时相加，这里只等最慢的一个。
-        run: |
-          sudo rm -rf /usr/share/dotnet & p1=$!
-          sudo rm -rf /usr/local/lib/android & p2=$!
-          sudo rm -rf /opt/ghc & p3=$!
-          sudo rm -rf /opt/hostedtoolcache/CodeQL & p4=$!
-          rc=0
-          for pid in "$p1" "$p2" "$p3" "$p4"; do
-            wait "$pid" || rc=1
-          done
-          [ "$rc" -eq 0 ] || exit 1
-          df -h /
-
-      - name: 安装 QEMU（跨架构构建 arm64）
-        uses: docker/setup-qemu-action@v4
-        with:
-          platforms: arm64
-
       - name: 初始化 buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: 构建并推送多架构镜像
-        id: build
-        # 镜像名、revision、source 等由脚本从 Actions 内置变量派生；
-        # 基础镜像标签由脚本从 Dockerfile 的 GO_VERSION 解析后拼接。
+      - name: 合并多架构清单、冒烟并提升标签
+        # 版本输入与 build 阶段一致，保证解析到同一个 <go 版本> 标签。
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           version: ${{ inputs.version }}
           wails2_version: ${{ inputs.wails2_version }}
+          STAGE: merge
         # 必须 source：脚本里的 export、trap 与退出码都留在当前 shell
         run: |
           source .github/scripts/build-wails2.sh
@@ -114,7 +136,7 @@ jobs:
               echo '| --- | --- |'
               jq -r 'to_entries[] | "| \(.key) | \(.value) |"' .github/annotation-wails2.json
             else
-              echo '本次没有产出 .github/annotation-wails2.json（构建在元数据步骤之前就失败）。'
+              echo '本次没有产出 .github/annotation-wails2.json（合并阶段未执行或提前失败）。'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 

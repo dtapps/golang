@@ -239,4 +239,4 @@ CNB 文档里的**节点文件缓存**（`docker.volumes` + `copy-on-write`）�
 只改平台胶水时各改各的：
 
 - CNB：`CNB_*` 变量、`imports`、`##[set-output]`、annotation 插件
-- GitHub：Actions 上下文、Step Summary、artifact、QEMU / buildx 初始化
+- GitHub：Actions 上下文、原生 amd64/arm64 Runner 矩阵、buildx 初始化、Step Summary、artifact
