@@ -127,9 +127,9 @@
     - *build_gio_arm64
     - *build_gio_merge
 
-main:
-  # 每天 08:05（Asia/Shanghai）构建 gio，与手动按钮共用上面的 job 定义。
-  'crontab: 5 8 * * *':
-    - *build_gio_amd64
-    - *build_gio_arm64
-    - *build_gio_merge
+# main:
+#   # 每天 08:05（Asia/Shanghai）构建 gio，与手动按钮共用上面的 job 定义。
+#   'crontab: 5 8 * * *':
+#     - *build_gio_amd64
+#     - *build_gio_arm64
+#     - *build_gio_merge
