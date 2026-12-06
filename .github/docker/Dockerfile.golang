@@ -90,7 +90,10 @@ ARG IMAGE_SOURCE
 # https://github.com/jandelgado/gcov2lcov/releases
 # https://github.com/cli/cli/releases
 # https://github.com/gohugoio/hugo/releases
-# https://cnb.cool/cnb/skills/cnb-skill/-/releases
+# https://www.npmjs.com/package/@cnbcool/cnb-cli
+# https://www.npmjs.com/package/edgeone
+# https://www.npmjs.com/package/wrangler
+# https://www.npmjs.com/package/esa-cli
 # ==========================================
 ARG UPX_VERSION=latest
 ARG NFPM_VERSION=latest
@@ -341,25 +344,21 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     echo "[${TARGETPLATFORM:-unknown}] ==> gh 安装完成 (${GH_VERSION})"
 
 # 5.7 CNB CLI（cnb）
-# 官方二进制只在 cnb.cool Releases（不在 GitHub），因此不走 install-tool：
-#   latest   → /releases/latest/download/cnb-linux-<arch>
-#   指定版本 → /releases/download/<x.y.z>/cnb-linux-<arch>
-# 资产名用 x64 / arm64，版本号不带 v。
+# 官方发布渠道有两个：cnb.cool Releases 的独立二进制（Bun 单文件可执行，~100MB，资产名
+# x64 / arm64），以及 npm 上的 @cnbcool/cnb-cli。这里用 npm 包：
+#   - 独立二进制是 Bun SEA，在部分构建容器（受限 seccomp / 无 io_uring 的沙箱）里
+#     启动即 SIGABRT（exit 134），`cnb --version` 直接把镜像构建打挂；
+#   - npm 包的 dist 是 bun --target node 构建的产物，跑在镜像已有的 Node 上，不依赖
+#     Bun 运行时，体积也小得多。
+# 版本号与 Releases 一致（x.y.z，不带 v）；latest 直接交给 npm 解析。
 RUN set -eux; \
-    ARCH="$(uname -m)"; \
-    case "$ARCH" in \
-    x86_64) CNB_ARCH=x64 ;; \
-    aarch64) CNB_ARCH=arm64 ;; \
-    *) echo "[${TARGETPLATFORM:-unknown}] 不支持的架构: $ARCH" >&2; exit 1 ;; \
-    esac; \
     CNB_VER="${CNB_CLI_VERSION#v}"; \
-    CNB_BASE="https://cnb.cool/cnb/skills/cnb-skill/-/releases"; \
     if [ "${CNB_VER}" = "latest" ]; then \
-    CNB_URL="${CNB_BASE}/latest/download/cnb-linux-${CNB_ARCH}"; \
-    else CNB_URL="${CNB_BASE}/download/${CNB_VER}/cnb-linux-${CNB_ARCH}"; fi; \
-    wget -q -O /tmp/cnb "${CNB_URL}"; \
-    install -m 0755 /tmp/cnb /usr/local/bin/cnb; \
-    rm -f /tmp/cnb; \
+    npm install -g @cnbcool/cnb-cli; \
+    else npm install -g "@cnbcool/cnb-cli@${CNB_VER}" \
+    || { echo "[${TARGETPLATFORM:-unknown}] npm 上没有 ${CNB_VER}，改用 @latest" >&2; \
+    npm install -g @cnbcool/cnb-cli; }; fi; \
+    rm -rf /root/.npm; \
     echo "[${TARGETPLATFORM:-unknown}] --- CNB CLI 安装的 ---"; \
     cnb --version
 

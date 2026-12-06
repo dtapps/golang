@@ -310,10 +310,10 @@ for pair in \
   esac
 done
 
-# CNB CLI：cnb.cool 的 Releases 页面第一个 x.y.z（版本号不带 v）
-cnb_ver="$(curl -fsSL "https://cnb.cool/cnb/skills/cnb-skill/-/releases" 2>/dev/null \
-  | grep -oE '/releases/download/[0-9]+\.[0-9]+\.[0-9]+/' | head -n 1 \
-  | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)"
+# CNB CLI：npm registry 的 @cnbcool/cnb-cli@latest（版本号不带 v，与 cnb.cool Releases 一致）
+cnb_ver="$(curl -fsSL "${NPM_REGISTRY%/}/@cnbcool/cnb-cli/latest" 2>/dev/null \
+  | grep -oE '"version"[[:space:]]*:[[:space:]]*"[0-9][^"]*"' | head -n 1 \
+  | sed 's/.*"\([0-9][^"]*\)"$/\1/' || true)"
 case "${cnb_ver}" in
 [0-9]*) printf 'CNB_CLI_VERSION=%s\n' "${cnb_ver}" ;;
 *) echo "无法解析 CNB CLI 版本（得到：${cnb_ver:-空}），本次用 latest" >&2 ;;
