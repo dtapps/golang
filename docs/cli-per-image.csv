@@ -5,8 +5,8 @@ fyne,Fyne CLI,编译与打包 Fyne 桌面应用；/go/bin/fyne，go install fyne
 gogio,Gio CLI,编译 Gio 桌面应用；/go/bin/gogio，go install gioui.org/cmd，ARG GIO_VERSION,Golang 基础 + gio
 mygo,MyGo CLI,编译 MyGo 桌面应用；/go/bin/mygo，go install egoist/mygo，ARG MYGO_VERSION,Golang 基础 + mygo
 bun,JS 运行时,MyGo 镜像用 npm 全局安装的 bun；ARG BUN_VERSION，冒烟断言 bun --version,Golang 基础 + mygo
-nsgo,nsgo CLI,编译 nsgo 桌面应用；/go/bin/nsgo，go install github.com/nsgo-dev/nsgo/cmd/nsgo，ARG NSGO_VERSION（上游无 tag，解析为伪版本）,Golang 基础 + nsgo
-viva,viva CLI,编译 viva 桌面应用；/go/bin/viva，go install github.com/vivaui/viva/cmd/viva，ARG VIVA_VERSION,Golang 基础 + viva
-asuka,asuka CLI,编译 asuka 桌面应用；/go/bin/asuka，go install github.com/egoist/asuka/cmd/asuka，ARG ASUKA_VERSION（无 version 子命令，冒烟用 --help）,Golang 基础 + asuka
+nsgo,nsgo CLI,编译 nsgo 桌面应用；官方 release 的 nsgo_<ver>_linux_{amd64,arm64}.tar.gz 装到 /usr/local/bin，失败回退 go install 到 /go/bin，ARG NSGO_VERSION（v0.5.0 起有 tag）,Golang 基础 + nsgo
+viva,viva CLI,编译 viva 桌面应用；官方 release 的 viva_v<ver>_linux_{amd64,arm64}.tar.gz 装到 /usr/local/bin，失败回退 go install 到 /go/bin，ARG VIVA_VERSION,Golang 基础 + viva
+asuka,asuka CLI,编译 asuka 桌面应用；官方 release 的 asuka-linux-{x64,arm64}.tar.gz 装到 /usr/local/bin，失败回退 go install 到 /go/bin，ARG ASUKA_VERSION（有 version 子命令但源码编译打印 dev，冒烟用 --help）,Golang 基础 + asuka
 wails,Wails v2 CLI,编译 Wails v2 应用；/go/bin/wails，go install wailsapp/wails/v2，ARG WAILS2_VERSION,Golang 基础 + wails2
 wails3,Wails v3 CLI,编译 Wails v3 应用；/go/bin/wails3，go install wailsapp/wails/v3，ARG WAILS3_VERSION,Golang 基础 + wails3

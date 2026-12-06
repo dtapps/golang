@@ -90,7 +90,7 @@ GitHub 也按同样的节奏跑，变体按上面的时间依次执行；各变�
 - `gio_version` 解析 `gioui.org/cmd@latest`（gogio CLI，如 `v0.10.3`）。
 - `nsgo_version` 解析 `github.com/nsgo-dev/nsgo@latest`（上游无 tag，得到伪版本，如 `v0.0.0-20251115000000-abcdef123456`）。
 - `viva_version` 解析 `github.com/vivaui/viva@latest`（如 `v0.6.4`）。
-- `asuka_version` 解析 `github.com/egoist/asuka@latest`，并先探针一次；装不上就降一个 patch 版本重试一次（见 [../asuka/README.md](../asuka/README.md#asuka-版本策略)）。
+- `asuka_version` 解析 `github.com/egoist/asuka@latest`，并先探针一次（只读 release 的 `SHA256SUMS`，确认官方预编译二进制已发布）；装不上就降一个 patch 版本重试一次（见 [../asuka/README.md](../asuka/README.md#asuka-版本策略)）。
 
 解析失败都回退对应 Dockerfile 的 `<变体>_VERSION` 默认值（默认都是 `latest`），解析逻辑与网络源见 [mirrors.md](mirrors.md)。
 

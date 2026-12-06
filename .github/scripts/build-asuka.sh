@@ -30,13 +30,16 @@
 #   version        选填，Go 版本：留空 = Dockerfile 的 GO_VERSION；
 #                  也可填 1.27 / 1.27.3
 #   asuka_version 选填，asuka 版本：留空 / latest = 解析上游最新稳定 tag
-#                  （装不上时自动降一个 patch 版本重试一次，只降一次）；
+#                  （官方二进制没发或装不上时自动降一个 patch 版本重试一次，只降一次）；
 #                  也可填 v0.1.0 / 0.1.0
 #
 # 版本解析为什么要先做：层缓存按 build-arg 的值算缓存键。每天都传字符串
-# latest，缓存键永远不变，go install 那一层会一直命中第一次的产物，asuka
+# latest，缓存键永远不变，asuka 安装那一层会一直命中第一次的产物，asuka
 # 再也不升级。所以构建前先在基础镜像里用 go list 把 latest 解析成具体 tag（如 v0.1.0），
 # 再以 --build-arg 传入：上游没发新版就全命中，发新版才重建那一层。
+#
+# 安装方式：官方预编译二进制优先（asuka-linux-{x64,arm64}.tar.gz，install-tool 下载即用），
+# 没有二进制或下载失败才回退 go install 现场编译。GitHub 侧直连 github.com。
 #
 # 依赖：docker buildx（setup-buildx-action 提供）、jq 可选（体积精确求和）。
 # ===================================================================
@@ -58,6 +61,8 @@ BASE_WAIT_SECONDS=15
 # 层缓存写到 <镜像>:buildcache，mode=min 只导出最终镜像里已有的层（单阶段构建够用）
 CACHE_REF_SUFFIX="buildcache"
 CACHE_MODE="min"
+# 官方二进制走 GitHub Release；GitHub 侧直连 github.com，不留镜像前缀。
+GITHUB_BASES="https://github.com"
 
 # ---------- 输出助手 ----------
 info() { printf '  %s\n' "$*"; }
@@ -218,12 +223,34 @@ RESOLVE_EOF
   docker run "$@" "golang:${GO_REF}" sh -c "printf '%s' '${b64_resolve}' | base64 -d | sh"
 }
 
-# 探针：这个版本到底装不装得上？在基础镜像里固定按 linux/amd64 编译
-# （GOOS/GOARCH 交叉编译，纯 Go 不需要 QEMU）。两个架构的 build 流水线因此得到
-# 同一个判定，不会出现 amd64 降级、arm64 不降级的跨架构版本分裂。
-# 模块下载失败、编译失败（含架构相关的编译错误）都会在这里暴露，脚本据此决定
-# 要不要降一个 patch 版本；asuka 若引入 cgo，交叉编译失败只会让它走降级分支。
-probe_asuka_install() {
+# 探针（首选）：这个版本发没发 Linux 官方二进制？
+# 只读 release 的 SHA256SUMS（2.5KB），不装、不编译，所以不会占 Runner 的 CPU / 内存。
+# 两个架构的资产（x64 / arm64）都在才算通过：两条 arch 流水线拿到同一个判定，
+# 不会出现 amd64 降级、arm64 不降级导致的跨架构版本分裂。
+probe_asuka_release() (
+  probe_version=$1
+  sums="$(mktemp)"
+  trap 'rm -f "${sums}"' EXIT
+  # 资产存在性直接放在循环里判：有的 curl / 代理对 404 也返回 0，
+  # 只看退出码会让「源不可用」误判成通过。
+  for base in ${GITHUB_BASES}; do
+    if curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 20 \
+      "${base}/egoist/asuka/releases/download/${probe_version}/SHA256SUMS" \
+      -o "${sums}" 2>/dev/null \
+      && grep -q 'asuka-linux-x64\.tar\.gz' "${sums}" \
+      && grep -q 'asuka-linux-arm64\.tar\.gz' "${sums}"; then
+      return 0
+    fi
+  done
+  warn "asuka ${probe_version} 的官方 Release 里没有同时具备 x64 / arm64 的 Linux 二进制"
+  return 1
+)
+
+# 探针（兜底）：老版本 / 上游只打了 tag 没传资产时，退回现场编译一次
+# （固定 linux/amd64 交叉编译，纯 Go 不需要 QEMU；与镜像里的回退路径一致）。
+# 失败时把退出码打出来：137 表示被 OOM / 资源限制杀掉，这类失败在日志里没有 stderr，
+# 不打退出码就只剩一句「安装失败」，排查时无从下手。
+probe_asuka_compile() (
   probe_version=$1
   set -- --rm
   if [ -n "${DOCKERFILE_GOPROXY}" ]; then
@@ -242,7 +269,23 @@ PROBE_EOF
   # 可能拿到空 stdin，sh 读到空脚本会静默退出 0，解析结果变成空串。
   # 与 build-golang.sh 里解析工具版本的做法保持一致。
   b64_probe=$(printf '%s' "${script_probe}" | base64 | tr -d '\n')
+  set +e
   docker run "$@" "golang:${GO_REF}" sh -c "printf '%s' '${b64_probe}' | base64 -d | sh"
+  rc=$?
+  set -e
+  if [ "${rc}" -ne 0 ]; then
+    warn "asuka ${probe_version} 的 go install 探针退出码 ${rc}（137 = 被 OOM / 资源限制杀掉）"
+    return 1
+  fi
+)
+
+# 探针：先看有没有官方二进制，没有才现场编译。
+probe_asuka_install() {
+  if probe_asuka_release "$1"; then
+    return 0
+  fi
+  warn "asuka $1 没有可用的 Linux 官方二进制，退到 go install 编译探针"
+  probe_asuka_compile "$1"
 }
 
 # ---------- 0. 环境检查与默认值 ----------
@@ -395,18 +438,18 @@ esac
 # merge 阶段不再探针：版本只由 build 阶段决定，合并后一律以镜像里实际装上的
 # 为准，避免 build 与 merge 两次解析之间上游发版造成误判。
 if [ "${STAGE}" = "build" ]; then
-  # 探针 + 自动降级：候选版本装不上（模块下载失败 / 编译失败）就降一个 patch
-  # 版本重试一次，只降一次。上游发出版本问题时流水线不会卡在 go install。
+  # 探针 + 自动降级：候选版本装不上（官方二进制没发 / 没资产 / 编译失败）就降一个
+  # patch 版本重试一次，只降一次。上游发版本发早了流水线不会卡在下载或 go install。
   if probe_asuka_install "${ASUKA_VERSION}"; then
-    info "asuka ${ASUKA_VERSION} 探针通过（linux/amd64 可安装）"
+    info "asuka ${ASUKA_VERSION} 探针通过（官方二进制或源码可安装）"
   else
     PREV_VERSION="$(previous_patch_version "${ASUKA_VERSION}" || true)"
     if [ -z "${PREV_VERSION}" ]; then
       die "asuka ${ASUKA_VERSION} 安装失败，且没有可回退的上一个 patch 版本：请手动指定 asuka_version"
     fi
-    warn "asuka ${ASUKA_VERSION} 安装失败（下载或编译），回退到 ${PREV_VERSION} 重试一次"
+    warn "asuka ${ASUKA_VERSION} 安装失败（官方二进制与编译都不行），回退到 ${PREV_VERSION} 重试一次"
     if ! probe_asuka_install "${PREV_VERSION}"; then
-      die "asuka ${ASUKA_VERSION} 与 ${PREV_VERSION} 都装不上（下载或编译失败）：请手动指定 asuka_version"
+      die "asuka ${ASUKA_VERSION} 与 ${PREV_VERSION} 都装不上（官方二进制与编译都不行）：请手动指定 asuka_version"
     fi
     ASUKA_VERSION="${PREV_VERSION}"
     info "asuka 版本回退到 ${ASUKA_VERSION}"
@@ -580,7 +623,7 @@ case "${asuka_version}" in
     ASUKA_VERSION="$(docker run --rm --platform linux/amd64 "${ASUKA_IMAGE}:${STAMP}" \
       sh -c 'go version -m "$(command -v asuka)" 2>/dev/null \
         | sed -n "s/^[[:space:]]*mod[[:space:]][^[:space:]]*[[:space:]]\([^[:space:]]*\).*/\1/p" \
-        | head -n 1')"
+        | head -n 1' | sed 's/+.*$//')"
     [ -n "${ASUKA_VERSION}" ] || ASUKA_VERSION="latest"
     ;;
   *) : ;;
@@ -600,15 +643,18 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     pkg-config --exists gtk4 || fail="$fail pkg:gtk4"
     pkg-config --exists libadwaita-1 || fail="$fail pkg:libadwaita-1"
     command -v asuka >/dev/null 2>&1 || fail="$fail bin:asuka"
-    # 版本直接读二进制里嵌入的模块信息：asuka 没有 version 子命令，这是最可靠的来源。
-    # 缺了这一行说明 go install 装成了别的模块/版本。
+    # 版本读二进制里嵌入的模块信息：官方预编译二进制与 go install 都有 buildinfo，
+    # 但官方那份的版本带 +dirty 后缀（v0.3.3+dirty），比较前去掉。
+    # 缺了这一行说明装成了别的模块/版本。
     asuka_mod="$(go version -m "$(command -v asuka)" 2>/dev/null \
       | sed -n "s/^[[:space:]]*mod[[:space:]]\{1,\}github\.com\/egoist\/asuka[[:space:]]\{1,\}\([^[:space:]]*\).*/\1/p" \
       | head -n 1)"
+    asuka_mod="${asuka_mod%%+*}"
     if [ "$EXPECT_ASUKA" != "latest" ]; then
       [ "$asuka_mod" = "$EXPECT_ASUKA" ] || fail="$fail asuka-version(${asuka_mod:-空})"
     fi
-    # asuka 没有 version 子命令：--help 打印 usage 并以 0 退出，用来验证 CLI 可运行
+    # asuka 有 version 子命令，但源码编译出来只会打印 dev（没有 -ldflags -X main.version），
+    # 所以用 --help（打印 usage、退出码 0）验证 CLI 可运行，版本以上面的 buildinfo 为准
     asuka --help >/dev/null 2>&1 || fail="$fail run:asuka"
     # 基座里不该出现 fnpack：这个镜像是 golang + asuka，不是 fnpack 变体
     if command -v fnpack >/dev/null 2>&1; then fail="$fail fnpack-present"; fi

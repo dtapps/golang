@@ -2,7 +2,7 @@
 
 [![定时构建](https://cnb.cool/dtapp/golang/-/badge/git/latest/ci/status/crontab)](https://cnb.cool/dtapp/golang/-/pipeline) [![流水线配置](https://cnb.cool/dtapp/golang/-/badge/git/latest/ci/pipeline-as-code)](https://cnb.cool/dtapp/golang/-/blob/main/.cnb.yml) [![漏洞扫描](https://cnb.cool/dtapp/golang/-/badge/security/vulnerability/full/latest)](https://cnb.cool/dtapp/golang/-/security) ![基础镜像](https://img.shields.io/badge/base-golang-00ADD8?logo=go&logoColor=white) ![nsgo](https://img.shields.io/badge/nsgo-CLI-blue) ![架构](https://img.shields.io/badge/arch-amd64%20%7C%20arm64-informational) ![nsgo 版本](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/nsgo_version) ![镜像大小](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/nsgo_size) ![arm64 大小](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/nsgo_size_arm64) ![镜像摘要](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/nsgo_digest_short) ![镜像版本](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/image_version)
 
-在 [Golang 构建环境镜像](../golang/README.md) 之上做两件事：装运行 [nsgo](https://github.com/nsgo-dev/nsgo) 桌面程序所需的系统依赖（GTK 4、WebKitGTK 6.0、Pango / Cairo、GStreamer 与无头运行库），再 `go install` 一份 `nsgo` CLI。
+在 [Golang 构建环境镜像](../golang/README.md) 之上做两件事：装运行 [nsgo](https://github.com/nsgo-dev/nsgo) 桌面程序所需的系统依赖（GTK 4、WebKitGTK 6.0、Pango / Cairo、GStreamer 与无头运行库），再装一份 `nsgo` CLI——官方预编译二进制优先，没有二进制（伪版本 / 上游没发资产 / 下载失败）才回退 `go install` 现场编译（与基座里其它 CLI 同一个约定）。
 
 > **上游地址是 `github.com/nsgo-dev/nsgo`，不是 `github.com/oneo-me/nsgo`**：旧地址会 301 重定向，但 Go 模块路径以重定向后的仓库为准，写成 `oneo-me` 会解析不到。镜像里装的是 `/go/bin/nsgo`（模块 `github.com/nsgo-dev/nsgo`，命令在 `cmd/nsgo`）。
 
@@ -15,7 +15,7 @@
 - 基座：本仓库构建的 Golang 构建环境镜像（CI 按 `<go 版本>` 钉住当天刚推好的那份；Dockerfile 默认基座是官方 `golang:1-trixie`，只用于不依赖私有仓库的本地构建）
 - 继承基座全部内容：Go 工具链、UPX、nfpm、Node.js + npm + pnpm、edgeone / wrangler / esa-cli / hugo（部署 CLI）、sqlc / ent / golangci-lint / govulncheck / shfmt / dockerfmt / yamlfmt / gojq / sql-formatter / gotestsum / markdownfmt / jsonfmt / gocover-cobertura / gcov2lcov / task、gh / cnb、wixl、git / curl / make / jq / zip / unzip / pkg-config、`TZ=Asia/Shanghai` 与 `C.UTF-8`
 - 新增系统包：`pkg-config`、`gcc`、`libgtk-4-dev`、`libwebkitgtk-6.0-dev`、`libglib2.0-dev`、`libpango1.0-dev`、`libcairo2-dev`、`libfontconfig1-dev`、`libgdk-pixbuf-2.0-dev`、`libgstreamer1.0-dev`、`libgstreamer-plugins-base1.0-dev`、`gstreamer1.0-tools`、`gstreamer1.0-plugins-base`、`gstreamer1.0-plugins-good`、`gstreamer1.0-plugins-bad`、`gstreamer1.0-plugins-ugly`、`gstreamer1.0-libav`，以及无头运行环境 `xvfb`、`xauth`、`dbus-x11`、`libgl1-mesa-dri`、`libglx-mesa0`、`libegl-mesa0`、`shared-mime-info`、`adwaita-icon-theme`、`fonts-dejavu-core`
-- 新增 CLI：`/go/bin/nsgo`（`GOPATH=/go`，已在 `PATH` 里；`go install github.com/nsgo-dev/nsgo/cmd/nsgo@<NSGO_VERSION>`）
+- 新增 CLI：`nsgo`。优先用官方 Release 的 `nsgo_<ver>_linux_{amd64,arm64}.tar.gz`，由基座里的 `install-tool` 下载装到 `/usr/local/bin/nsgo`（CNB 侧走 `GITHUB_MIRROR` 镜像）；没有二进制或下载失败时回退 `go install github.com/nsgo-dev/nsgo/cmd/nsgo@<NSGO_VERSION>`，落在 `/go/bin/nsgo`。两个目录都在 `PATH` 里。
 
 为什么是这一组包：
 
@@ -65,19 +65,19 @@ gst-inspect-1.0 avdec_aac >/dev/null
 
 镜像里只装一个上游二进制，因此只有**一条版本线**，对应一个 `ARG`：
 
-| 变量           | 模块                       | 装的东西                                                                   | 默认值   |
-|----------------|----------------------------|----------------------------------------------------------------------------|----------|
-| `NSGO_VERSION` | `github.com/nsgo-dev/nsgo` | `nsgo` CLI：`go install github.com/nsgo-dev/nsgo/cmd/nsgo@${NSGO_VERSION}` | `latest` |
+| 变量           | 模块                       | 装的东西                                                                                     | 默认值   |
+|----------------|----------------------------|----------------------------------------------------------------------------------------------|----------|
+| `NSGO_VERSION` | `github.com/nsgo-dev/nsgo` | `nsgo` CLI：优先官方 `nsgo_<ver>_linux_{amd64,arm64}.tar.gz`，回退 `go install .../cmd/nsgo` | `latest` |
 
-**上游目前没有发 tag**，`@latest` 解析得到的是伪版本（如 `v0.0.0-20251115000000-abcdef123456`）。默认 `latest`，三级兜底：
+上游从 `v0.5.0` 起发 tag（当前最新如 `v0.5.0`），每个 release 带 `nsgo_<ver>_linux_{amd64,arm64}.tar.gz`；解析到伪版本（如 `v0.0.0-20251115000000-abcdef123456`）时没有对应资产，只能走 `go install`。默认 `latest`，三级兜底：
 
-| 场景                           | 行为                                                                                                                       |
-|--------------------------------|----------------------------------------------------------------------------------------------------------------------------|
-| CI 定时任务 / 手动触发留空     | 脚本在构建前用 `go list -m github.com/nsgo-dev/nsgo@latest` 解析出具体版本（无 tag 时就是伪版本），再以 `--build-arg` 传入 |
-| 手动触发填版本                 | 按填的版本装：`v0.1.0` / `0.1.0`（自动补 `v`）或伪版本都可以                                                               |
-| 裸 `docker build`（不经过 CI） | `@latest` 交给 `go install` 自己解析                                                                                       |
+| 场景                           | 行为                                                                                                                            |
+|--------------------------------|---------------------------------------------------------------------------------------------------------------------------------|
+| CI 定时任务 / 手动触发留空     | 脚本在构建前用 `go list -m github.com/nsgo-dev/nsgo@latest` 解析出具体版本（现在是有 tag 的 `vX.Y.Z`），再以 `--build-arg` 传入 |
+| 手动触发填版本                 | 按填的版本装：`v0.1.0` / `0.1.0`（自动补 `v`）或伪版本都可以                                                                    |
+| 裸 `docker build`（不经过 CI） | `NSGO_VERSION` 是 `latest` 时 `install-tool` 直接放弃（只认具体 tag），由 `go install` 自己解析                                 |
 
-为什么要先在 CI 里解析成具体版本：buildx 的层缓存按 build-arg 的**值**算缓存键。每天都传字符串 `latest`，缓存键永远不变，`go install` 那层会一直命中第一次的产物，nsgo 再也不升级。解析成伪版本之后，上游没提交新代码就全命中，有新提交才重建那一层。
+为什么要先在 CI 里解析成具体版本：buildx 的层缓存按 build-arg 的**值**算缓存键。每天都传字符串 `latest`，缓存键永远不变，nsgo 安装那层会一直命中第一次的产物，nsgo 再也不升级。解析成具体版本之后，上游没发新版就全命中，发新版才重建那一层。
 
 解析失败（GOPROXY 网络问题）时脚本会 `警告` 并回退 `latest`，本次构建由 Dockerfile 在构建时解析（镜像仍然可用，只是层缓存不生效、元数据里的 `nsgo_version` 会记成 `latest`）。
 
@@ -86,7 +86,7 @@ gst-inspect-1.0 avdec_aac >/dev/null
 ### 两个容易踩的坑
 
 - **模块路径是 `github.com/nsgo-dev/nsgo`**。`github.com/oneo-me/nsgo` 只是网页重定向，`go install` / `go list` 的模块路径不跟着变；CI、Dockerfile、冒烟里的 `go version -m` 比对都用新地址。
-- **上游没有 tag，不要拿 `latest` 当可复现版本**。想复现某次产物：用元数据里的 `nsgo_digest` 拉镜像，或者手动触发并填当时记录下来的伪版本。
+- **旧伪版本与 `latest` 不是可复现版本**。想复现某次产物：用元数据里的 `nsgo_digest` 拉镜像，或者手动触发并填当时记录下来的具体版本。
 
 ## 快速使用
 
@@ -128,7 +128,7 @@ GUI 需要显示环境：容器里没有显示器时用镜像自带的 `Xvfb`（
 - 上面那 14 个 `.pc` 逐个 `pkg-config --exists` 都成立
 - `ldconfig -p` 能查到 `libgtk-4.so.1` / `libwebkitgtk-6.0.so.4` / `libgstreamer-1.0.so.0` / `libgstapp-1.0.so.0` / `libgstvideo-1.0.so.0` 等 13 个运行库（purego 运行期 `dlopen` 的库，编译期装了不等于运行期能加载）
 - `gst-inspect-1.0` 能列出 `avdec_h264` 与 `avdec_aac`（H.264 / AAC 解码真的可用）
-- `nsgo` 可执行，且 `go version -m <nsgo 二进制>` 里的 `github.com/nsgo-dev/nsgo` 模块版本等于本次目标版本（回退 `latest` 时只验证可执行）；`nsgo --help` 能打出输出
+- `nsgo` 可执行，且 `go version -m <nsgo 二进制>` 里的 `github.com/nsgo-dev/nsgo` 模块版本（去掉 `+dirty` 之类的后缀）等于本次目标版本（回退 `latest` 时只验证可执行）；`nsgo --help` 能打出输出
 - 基座里不该出现的 `fnpack` / `wails3` / `wails` / `fyne` / `mygo` / `bun` / `gogio` / `viva` 依旧不存在
 
 任何一步失败都会停在原地：`latest` / `<major.minor>` 不动。事件矩阵与调度见 [../common/ci.md](../common/ci.md)。

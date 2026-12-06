@@ -2,7 +2,7 @@
 
 [![定时构建](https://cnb.cool/dtapp/golang/-/badge/git/latest/ci/status/crontab)](https://cnb.cool/dtapp/golang/-/pipeline) [![流水线配置](https://cnb.cool/dtapp/golang/-/badge/git/latest/ci/pipeline-as-code)](https://cnb.cool/dtapp/golang/-/blob/main/.cnb.yml) [![漏洞扫描](https://cnb.cool/dtapp/golang/-/badge/security/vulnerability/full/latest)](https://cnb.cool/dtapp/golang/-/security) ![基础镜像](https://img.shields.io/badge/base-golang-00ADD8?logo=go&logoColor=white) ![viva](https://img.shields.io/badge/viva-CLI-blue) ![架构](https://img.shields.io/badge/arch-amd64%20%7C%20arm64-informational) ![viva 版本](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/viva_version) ![镜像大小](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/viva_size) ![arm64 大小](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/viva_size_arm64) ![镜像摘要](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/viva_digest_short) ![镜像版本](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/image_version)
 
-在 [Golang 构建环境镜像](../golang/README.md) 之上做两件事：装运行 [viva](https://github.com/vivaui/viva) 桌面程序所需的系统依赖（XCB、Vulkan、Pango / Cairo / fontconfig，以及可选 `vivagtk` 壳层的 GTK3 / WebKit2GTK 4.1，外加无头运行库），再 `go install` 一份 `viva` CLI。
+在 [Golang 构建环境镜像](../golang/README.md) 之上做两件事：装运行 [viva](https://github.com/vivaui/viva) 桌面程序所需的系统依赖（XCB、Vulkan、Pango / Cairo / fontconfig，以及可选 `vivagtk` 壳层的 GTK3 / WebKit2GTK 4.1，外加无头运行库），再装一份 `viva` CLI——官方预编译二进制优先，没有二进制或下载失败才回退 `go install` 现场编译（与基座里其它 CLI 同一个约定）。
 
 > **viva 用 [purego](https://github.com/ebitengine/purego) 在运行期 `dlopen` 系统库，Linux 默认后端是 XCB + Vulkan，纯 Go 就能编译，不需要 cgo**。带 `vivagtk` build tag 时改走 GTK3 壳层，内嵌 WebView 用 WebKit2GTK 4.1。所以镜像的重点不是编译器，而是 **XCB / Vulkan 与可选 GTK3 壳层这套运行库齐全**：Dockerfile 第 1 层用 `pkg-config --exists`、`ldconfig -p` 与 Vulkan ICD 检查逐个断言，缺一个就构建失败。`-dev` 包同时保留，方便使用者项目自己写 cgo 绑定。
 
@@ -13,7 +13,7 @@
 - 基座：本仓库构建的 Golang 构建环境镜像（CI 按 `<go 版本>` 钉住当天刚推好的那份；Dockerfile 默认基座是官方 `golang:1-trixie`，只用于不依赖私有仓库的本地构建）
 - 继承基座全部内容：Go 工具链、UPX、nfpm、Node.js + npm + pnpm、edgeone / wrangler / esa-cli / hugo（部署 CLI）、sqlc / ent / golangci-lint / govulncheck / shfmt / dockerfmt / yamlfmt / gojq / sql-formatter / gotestsum / markdownfmt / jsonfmt / gocover-cobertura / gcov2lcov / task、gh / cnb、wixl、git / curl / make / jq / zip / unzip / pkg-config、`TZ=Asia/Shanghai` 与 `C.UTF-8`
 - 新增系统包：`pkg-config`、`gcc`、`libx11-dev`、`libx11-xcb-dev`、`libxcb1-dev`、`libxcb-randr0-dev`、`libxcb-sync-dev`、`libxcb-cursor-dev`、`libxkbcommon-dev`、`libxkbcommon-x11-dev`、`libvulkan-dev`、`libfontconfig1-dev`、`libglib2.0-dev`、`libpango1.0-dev`、`libcairo2-dev`、`libgdk-pixbuf-2.0-dev`、`libgtk-3-dev`、`libwebkit2gtk-4.1-dev`，以及无头运行环境 `xvfb`、`xauth`、`dbus-x11`、`libgl1-mesa-dri`、`libglx-mesa0`、`libegl-mesa0`、`mesa-vulkan-drivers`、`shared-mime-info`、`adwaita-icon-theme`、`fonts-dejavu-core`
-- 新增 CLI：`/go/bin/viva`（`GOPATH=/go`，已在 `PATH` 里；`go install github.com/vivaui/viva/cmd/viva@<VIVA_VERSION>`）
+- 新增 CLI：`viva`。优先用官方 Release 的 `viva_v<ver>_linux_{amd64,arm64}.tar.gz`，由基座里的 `install-tool` 下载装到 `/usr/local/bin/viva`（CNB 侧走 `GITHUB_MIRROR` 镜像）；没有二进制或下载失败时回退 `go install github.com/vivaui/viva/cmd/viva@<VIVA_VERSION>`，落在 `/go/bin/viva`。两个目录都在 `PATH` 里。
 
 为什么是这一组包：
 
@@ -71,19 +71,19 @@ find /usr/share/vulkan/icd.d -name '*.json' -print -quit
 
 镜像里只装一个上游二进制，因此只有**一条版本线**，对应一个 `ARG`：
 
-| 变量           | 模块                     | 装的东西                                                                 | 默认值   |
-|----------------|--------------------------|--------------------------------------------------------------------------|----------|
-| `VIVA_VERSION` | `github.com/vivaui/viva` | `viva` CLI：`go install github.com/vivaui/viva/cmd/viva@${VIVA_VERSION}` | `latest` |
+| 变量           | 模块                     | 装的东西                                                                                      | 默认值   |
+|----------------|--------------------------|-----------------------------------------------------------------------------------------------|----------|
+| `VIVA_VERSION` | `github.com/vivaui/viva` | `viva` CLI：优先官方 `viva_v<ver>_linux_{amd64,arm64}.tar.gz`，回退 `go install .../cmd/viva` | `latest` |
 
-上游有版本 tag（当前最新稳定版如 `v0.6.4`）。默认 `latest`，三级兜底：
+上游有版本 tag（当前最新稳定版如 `v0.6.12`），每个 release 带 `viva_v<ver>_linux_{amd64,arm64}.tar.gz` 与 `SHA256SUMS`。默认 `latest`，三级兜底：
 
-| 场景                           | 行为                                                                                                               |
-|--------------------------------|--------------------------------------------------------------------------------------------------------------------|
-| CI 定时任务 / 手动触发留空     | 脚本在构建前用 `go list -m github.com/vivaui/viva@latest` 解析最新稳定 tag（如 `v0.6.4`），再以 `--build-arg` 传入 |
-| 手动触发填版本                 | 按填的版本装：`v0.6.4` / `0.6.4`（自动补 `v`）都可以；预发布如 `v0.7.0-rc1` 也接受                                 |
-| 裸 `docker build`（不经过 CI） | `@latest` 交给 `go install` 自己解析                                                                               |
+| 场景                           | 行为                                                                                                                |
+|--------------------------------|---------------------------------------------------------------------------------------------------------------------|
+| CI 定时任务 / 手动触发留空     | 脚本在构建前用 `go list -m github.com/vivaui/viva@latest` 解析最新稳定 tag（如 `v0.6.12`），再以 `--build-arg` 传入 |
+| 手动触发填版本                 | 按填的版本装：`v0.6.12` / `0.6.12`（自动补 `v`）都可以；预发布如 `v0.7.0-rc1` 也接受                                |
+| 裸 `docker build`（不经过 CI） | `VIVA_VERSION` 是 `latest` 时 `install-tool` 直接放弃（只认具体 tag），由 `go install` 自己解析                     |
 
-为什么要先在 CI 里解析成具体版本：buildx 的层缓存按 build-arg 的**值**算缓存键。每天都传字符串 `latest`，缓存键永远不变，`go install` 那层会一直命中第一次的产物，viva 再也不升级。解析成 `v0.6.4` 之后，上游没发新版就全命中，发新版才重建那一层。
+为什么要先在 CI 里解析成具体版本：buildx 的层缓存按 build-arg 的**值**算缓存键。每天都传字符串 `latest`，缓存键永远不变，viva 安装那层会一直命中第一次的产物，viva 再也不升级。解析成 `v0.6.12` 之后，上游没发新版就全命中，发新版才重建那一层。
 
 解析失败（GOPROXY 网络问题）时脚本会 `警告` 并回退 `latest`，本次构建由 Dockerfile 在构建时解析（镜像仍然可用，只是层缓存不生效、元数据里的 `viva_version` 会记成 `latest`）。
 
@@ -134,7 +134,7 @@ GUI 需要显示环境：容器里没有显示器时用镜像自带的 `Xvfb`（
 - 上面那 19 个 `.pc` 逐个 `pkg-config --exists` 都成立
 - `ldconfig -p` 能查到 `libxcb.so.1` / `libxcb-randr.so.0` / `libvulkan.so.1` / `libgtk-3.so.0` / `libwebkit2gtk-4.1.so.0` 等 21 个运行库（purego 运行期 `dlopen` 的库，编译期装了不等于运行期能加载）
 - `/usr/share/vulkan/icd.d` 下至少有一个 `*.json`（Vulkan 加载器能找到 ICD 驱动）
-- `viva` 可执行，且 `go version -m <viva 二进制>` 里的 `github.com/vivaui/viva` 模块版本等于本次目标版本（回退 `latest` 时只验证可执行）；`viva --version` 能打出输出
+- `viva` 可执行，且版本等于本次目标版本（回退 `latest` 时只验证可执行）：官方预编译二进制的 buildinfo 是 `(devel)`（版本由 `-ldflags` 注入），所以先比 `viva version` 输出里的 `vX.Y.Z`，拿不到再比 `go version -m` 的模块版本；`viva version` / `--version` 至少要有一个能打出输出
 - 基座里不该出现的 `fnpack` / `wails3` / `wails` / `fyne` / `mygo` / `bun` / `gogio` / `nsgo` 依旧不存在
 
 任何一步失败都会停在原地：`latest` / `<major.minor>` 不动。事件矩阵与调度见 [../common/ci.md](../common/ci.md)。

@@ -565,6 +565,7 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     nsgo_mod="$(go version -m "$(command -v nsgo)" 2>/dev/null \
       | sed -n "s/^[[:space:]]*mod[[:space:]]\{1,\}github\.com\/nsgo-dev\/nsgo[[:space:]]\{1,\}\([^[:space:]]*\).*/\1/p" \
       | head -n 1)"
+    nsgo_mod="${nsgo_mod%%+*}"
     if [ "$EXPECT_NSGO" != "latest" ]; then
       [ "$nsgo_mod" = "$EXPECT_NSGO" ] || fail="$fail nsgo-version(${nsgo_mod:-空})"
     fi

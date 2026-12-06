@@ -57,6 +57,9 @@ ARCH="${ARCH:-}"
 EPOCH_DATE="1970-01-01T00:00:00Z"
 MIN_IMAGE_BYTES=1048576
 ANNOTATION_FILE=".cnb/annotation-nsgo.json"
+# CNB 在国内，GitHub Release 走 DaoCloud 镜像（与基座 Dockerfile.golang 同一个前缀）；
+# 镜像没缓存到某个资产时再回官方源，与 install-tool.sh 的尝试顺序一致。
+GITHUB_MIRROR="https://files.m.daocloud.io"
 # 基础镜像由另一条流水线产出，等待它出现在 registry（5 分钟）
 BASE_WAIT_ATTEMPTS=20
 BASE_WAIT_SECONDS=15
@@ -308,8 +311,8 @@ printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
 MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2)"
 
 # ---------- 3.1 解析 nsgo 版本（层缓存的前提） ----------
-# 解析 github.com/nsgo-dev/nsgo@latest（上游没发 tag 时得到伪版本），
-# 用与 Dockerfile 相同的 GOPROXY 再 go install，保证解析与安装一致。
+# 解析 github.com/nsgo-dev/nsgo@latest（v0.5.0 起是有 tag 的版本，更早是伪版本），
+# 走与 Dockerfile 相同的 GOPROXY。镜像里优先下这个版本的官方二进制，没有才回退 go install。
 DOCKERFILE_GOPROXY="$(read_env GOPROXY "$DOCKERFILE_GOLANG")"
 
 # $1=入参值，$2=Dockerfile 默认值，$3=解析函数，$4=变量名（仅用于日志）
@@ -398,7 +401,7 @@ BASE_INDEX_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}" \
 # ---------- 8. 原生单架构构建（STAGE=build） ----------
 # 层缓存按架构写到 <镜像>:buildcache-<arch>，两个原生 Runner 各一份。
 if [ "${STAGE}" = "build" ]; then
-  # 基础镜像 digest 没变、nsgo 版本也没变时，apt / go install 两层全命中。
+  # 基础镜像 digest 没变、nsgo 版本也没变时，apt / nsgo 安装两层全命中。
   CACHE_REF="${NSGO_IMAGE}:${CACHE_REF_SUFFIX}-${ARCH}"
   CACHE_FROM_READY=""
   if [ "${CACHE}" = "on" ]; then
@@ -417,6 +420,7 @@ if [ "${STAGE}" = "build" ]; then
       --platform "${PLATFORM}" \
       --build-arg "GOLANG_IMAGE=${IMAGE}:${STAMP}" \
       --build-arg "NSGO_VERSION=${NSGO_VERSION}" \
+      --build-arg "GITHUB_MIRROR=${GITHUB_MIRROR}" \
       --build-arg "IMAGE_VERSION=${STAMP}" \
       --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
       --build-arg "VCS_REF=${VCS_REF}" \
@@ -617,7 +621,7 @@ case "${nsgo_version}" in
     NSGO_VERSION="$(docker run --rm --platform "${PLATFORM}" "${NSGO_IMAGE}:${STAMP}" \
       sh -c 'go version -m "$(command -v nsgo)" 2>/dev/null \
         | sed -n "s/^[[:space:]]*mod[[:space:]][^[:space:]]*[[:space:]]\([^[:space:]]*\).*/\1/p" \
-        | head -n 1')"
+        | head -n 1' | sed 's/+.*$//')"
     [ -n "${NSGO_VERSION}" ] || NSGO_VERSION="latest"
     ;;
   *) : ;;
@@ -662,6 +666,7 @@ if ! smoke_output="$(docker run --rm --platform "${PLATFORM}" \
     nsgo_mod="$(go version -m "$(command -v nsgo)" 2>/dev/null \
       | sed -n "s/^[[:space:]]*mod[[:space:]]\{1,\}github\.com\/nsgo-dev\/nsgo[[:space:]]\{1,\}\([^[:space:]]*\).*/\1/p" \
       | head -n 1)"
+    nsgo_mod="${nsgo_mod%%+*}"
     if [ "$EXPECT_NSGO" != "latest" ]; then
       [ "$nsgo_mod" = "$EXPECT_NSGO" ] || fail="$fail nsgo-version(${nsgo_mod:-空})"
     fi

@@ -4,7 +4,8 @@
 # 在 Dockerfile.golang 产出的镜像之上做两件事：
 #   1. 安装 asuka Linux 原生应用所需的系统依赖（GTK 4 / libadwaita 开发包、
 #      无头运行库）
-#   2. go install asuka CLI（模块 github.com/egoist/asuka，命令在 cmd/asuka）
+#   2. 安装 asuka CLI（官方预编译二进制优先，装不上才回退
+#      go install github.com/egoist/asuka/cmd/asuka）
 #
 # asuka 是 Go 跨平台应用框架：Linux 桌面端用 GTK 4 + libadwaita 渲染原生控件，
 # Web 端把 Go 编译成 WASM。本镜像只预装 Linux 桌面构建依赖；iOS / Android /
@@ -21,8 +22,9 @@
 # APT / GOPROXY 继承基座镜像，本文件没有额外的镜像源开关。
 #
 # asuka：https://github.com/egoist/asuka
-# ASUKA_VERSION 默认 latest；CI 会先解析成具体 tag 再传进来，裸 build 由 go install 解析。
-# CI 在构建前会探针一次（真的装一次）：装不上就自动降一个 patch 版本重试，只降一次。
+# ASUKA_VERSION 默认 latest；CI 会先解析成具体 tag 再传进来（install-tool 只认具体 tag），
+# 裸 build 用 latest 时 install-tool 直接放弃，由 go install 自己解析。
+# CI 在构建前会探针一次：官方二进制没发或装不上就自动降一个 patch 版本重试，只降一次。
 # ===================================================================
 
 ARG GOLANG_IMAGE=golang:1-trixie
@@ -34,8 +36,11 @@ ARG TARGETPLATFORM
 
 ARG GOLANG_IMAGE
 ARG ASUKA_VERSION=latest
+# 官方二进制从 GitHub Release 下载；GitHub 侧留空直连，CNB 侧由构建脚本传镜像前缀，
+# 与基座 Dockerfile.golang 的 GITHUB_MIRROR 同一套语义（install-tool.sh 读它）。
+ARG GITHUB_MIRROR=""
 # 解析上游最新 tag 失败（GOPROXY 网络问题）时的兜底版本。正常路径不走这里：
-# 脚本先探针（真的装一次），装不上就自动降一个 patch 版本重试一次。
+# 脚本先探针（官方二进制是否已发布），装不上就自动降一个 patch 版本重试一次。
 ARG ASUKA_FALLBACK_VERSION=v0.1.0
 ARG IMAGE_VERSION=dev
 ARG VCS_REF=unknown
@@ -83,20 +88,29 @@ RUN export DEBIAN_FRONTEND=noninteractive; \
     dpkg-query -W ${apt_packages}
 
 # 2. 安装 asuka CLI
-# 模块缓存与编译缓存挂在构建节点上，不进入镜像层。
+# 与基座里其它 CLI 同一个约定：官方预编译二进制优先（asuka-linux-{x64,arm64}.tar.gz），
+# 下载即用、不用编译；没有二进制（老版本没发资产 / 版本是 latest / 下载失败）才回退
+# go install（走 GOPROXY 编译）。GitHub 侧直连 github.com，GITHUB_MIRROR 留空。
+# 二进制由 install-tool 装到 /usr/local/bin/asuka，编译回退落在 /go/bin/asuka，
+# 两个目录都在 PATH 里，所以用 command -v 断言，不写死路径。
+# 编译兜底时模块缓存与编译缓存挂在构建节点上，不进入镜像层。
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     set -eux; \
     echo "[${TARGETPLATFORM:-unknown}] asuka 目标版本: ${ASUKA_VERSION}"; \
-    go install -v "github.com/egoist/asuka/cmd/asuka@${ASUKA_VERSION}"; \
-    test -x "${GOPATH}/bin/asuka"; \
+    if ! command -v install-tool >/dev/null 2>&1 \
+    || ! install-tool asuka "${ASUKA_VERSION}"; then \
+      echo "[${TARGETPLATFORM:-unknown}] 官方二进制不可用，回退 go install（现场编译）"; \
+      go install -v "github.com/egoist/asuka/cmd/asuka@${ASUKA_VERSION}"; \
+    fi; \
+    command -v asuka; \
     echo "[${TARGETPLATFORM:-unknown}] --- asuka 安装的 ---"; \
     asuka --help 2>&1 || true
 
 # -------------------------------------------------------------------
 # OCI 元数据标签
 # 放在最后：BUILD_DATE / VCS_REF / IMAGE_VERSION 每次构建都变，放在前面会让
-# apt 与 go install 这两层的缓存键跟着每次提交一起变，层缓存直接失效。
+# apt 与 asuka 安装这两层的缓存键跟着每次提交一起变，层缓存直接失效。
 # -------------------------------------------------------------------
 LABEL org.opencontainers.image.source="${IMAGE_SOURCE}" \
     org.opencontainers.image.url="${IMAGE_SOURCE}" \

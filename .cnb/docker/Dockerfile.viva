@@ -4,7 +4,8 @@
 # 在 Dockerfile.golang 产出的镜像之上做两件事：
 #   1. 安装运行 / 调试 viva 桌面程序所需的系统依赖（XCB、Vulkan、Pango / Cairo、
 #      fontconfig，以及可选 vivagtk 壳层的 GTK3 / WebKit2GTK 4.1，外加无头运行库）
-#   2. go install viva CLI（模块 github.com/vivaui/viva，命令在 cmd/viva）
+#   2. 安装 viva CLI（官方预编译二进制优先，装不上才回退
+#      go install github.com/vivaui/viva/cmd/viva）
 #
 # viva 用 purego 在运行期 dlopen 系统库，Linux 默认后端是 XCB + Vulkan，纯 Go
 # 就能编译，不需要 cgo；带 `vivagtk` build tag 时改走 GTK3 壳层，内嵌 WebView 用
@@ -35,6 +36,9 @@ ARG TARGETPLATFORM
 
 ARG GOLANG_IMAGE
 ARG VIVA_VERSION=latest
+# 官方二进制从 GitHub Release 下载；CNB 侧由构建脚本传 DaoCloud 镜像前缀，
+# 与基座 Dockerfile.golang 的 GITHUB_MIRROR 同一套语义（install-tool.sh 读它）。
+ARG GITHUB_MIRROR=""
 ARG IMAGE_VERSION=dev
 ARG VCS_REF=unknown
 ARG BUILD_DATE=1970-01-01T00:00:00Z
@@ -132,20 +136,28 @@ RUN set -eux; \
     dpkg-query -W ${apt_packages}
 
 # 2. 安装 viva CLI
-# 模块缓存与编译缓存挂在构建节点上，不进入镜像层。
+# 与基座里其它 CLI 同一个约定：官方预编译二进制优先（viva_v<ver>_linux_{amd64,arm64}.tar.gz），
+# 下载即用、不用编译；没有二进制（上游没发资产 / 下载失败）才回退 go install。
+# CNB 侧下载走 GITHUB_MIRROR 镜像，镜像没缓存再回官方源。
+# 二进制装到 /usr/local/bin/viva，编译回退落在 /go/bin/viva，两个目录都在 PATH 里。
+# 编译兜底时模块缓存与编译缓存挂在构建节点上，不进入镜像层。
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     set -eux; \
     echo "[${TARGETPLATFORM:-unknown}] viva 目标版本: ${VIVA_VERSION}"; \
-    go install -v "github.com/vivaui/viva/cmd/viva@${VIVA_VERSION}"; \
-    test -x "${GOPATH}/bin/viva"; \
+    if ! command -v install-tool >/dev/null 2>&1 \
+    || ! install-tool viva "${VIVA_VERSION}"; then \
+      echo "[${TARGETPLATFORM:-unknown}] 官方二进制不可用，回退 go install（现场编译）"; \
+      go install -v "github.com/vivaui/viva/cmd/viva@${VIVA_VERSION}"; \
+    fi; \
+    command -v viva; \
     echo "[${TARGETPLATFORM:-unknown}] --- viva 安装的 ---"; \
     viva --version 2>&1 || true
 
 # -------------------------------------------------------------------
 # OCI 元数据标签
 # 放在最后：BUILD_DATE / VCS_REF / IMAGE_VERSION 每次构建都变，放在前面会让
-# apt 与 go install 这两层的缓存键跟着每次提交一起变，层缓存直接失效。
+# apt 与 viva 安装这两层的缓存键跟着每次提交一起变，层缓存直接失效。
 # -------------------------------------------------------------------
 LABEL org.opencontainers.image.source="${IMAGE_SOURCE}" \
     org.opencontainers.image.url="${IMAGE_SOURCE}" \

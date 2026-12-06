@@ -131,11 +131,11 @@ mygo 按钮同样要求对应版本的基础镜像已经推送；`mygo_version` 
 
 gio 按钮同样要求对应版本的基础镜像已经推送；`gio_version` 留空表示解析上游最新稳定 tag（`go list -m gioui.org/cmd@latest`，例如 `v0.10.3`），解析失败时回退 `latest` 交给 `go install`。注意变体叫 gio、CLI 叫 `gogio`（模块 `gioui.org/cmd`），`gogio` 是打包工具（android / ios / tvos / js / windows / macos），没有 linux 目标也没有 `version` 子命令；镜像装 EGL/GLES、X11、Wayland、Vulkan 开发包与无头运行库，Dockerfile 第 1 层用 `pkg-config` 逐个断言这些开发包的 `.pc` 存在，缺一个就构建失败。
 
-nsgo 按钮同样要求对应版本的基础镜像已经推送；`nsgo_version` 留空表示解析上游最新版本（`go list -m github.com/nsgo-dev/nsgo@latest`；上游无 tag，得到的是伪版本，例如 `v0.0.0-20251115000000-abcdef123456`），解析失败时回退 `latest` 交给 `go install`。模块路径是 `github.com/nsgo-dev/nsgo`（`github.com/oneo-me/nsgo` 会重定向到这里）。镜像装 GTK4 / WebKitGTK 6.0 / GStreamer 开发包与无头运行库，Linux 后端纯 Go、运行期 `dlopen`，编译应用不需要额外 build tag。
+nsgo 按钮同样要求对应版本的基础镜像已经推送；`nsgo_version` 留空表示解析上游最新版本（`go list -m github.com/nsgo-dev/nsgo@latest`；v0.5.0 起有 tag，早期解析得到的是伪版本），解析失败时回退 `latest`。CLI 优先下载官方预编译二进制（`nsgo_<ver>_linux_{amd64,arm64}.tar.gz`，CNB 侧走 `GITHUB_MIRROR` 镜像），没有二进制才回退 `go install`。模块路径是 `github.com/nsgo-dev/nsgo`（`github.com/oneo-me/nsgo` 会重定向到这里）。镜像装 GTK4 / WebKitGTK 6.0 / GStreamer 开发包与无头运行库，Linux 后端纯 Go、运行期 `dlopen`，编译应用不需要额外 build tag。
 
-viva 按钮同样要求对应版本的基础镜像已经推送；`viva_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/vivaui/viva@latest`，例如 `v0.6.4`），解析失败时回退 `latest` 交给 `go install`。镜像装 XCB / Vulkan 开发包与无头运行库，另带 GTK3 / WebKit2GTK 4.1（可选的 `vivagtk` 构建标记用）；Linux 默认后端是 XCB + Vulkan，编译应用不需要额外 build tag。它的定时排在 nsgo（09:05）之后 1 小时，即 10:05，距基座已过十小时，脚本按常规最多等基座 5 分钟。
+viva 按钮同样要求对应版本的基础镜像已经推送；`viva_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/vivaui/viva@latest`，例如 `v0.6.12`），解析失败时回退 `latest`。CLI 优先下载官方预编译二进制（`viva_v<ver>_linux_{amd64,arm64}.tar.gz`，CNB 侧走 `GITHUB_MIRROR` 镜像），没有二进制才回退 `go install`。镜像装 XCB / Vulkan 开发包与无头运行库，另带 GTK3 / WebKit2GTK 4.1（可选的 `vivagtk` 构建标记用）；Linux 默认后端是 XCB + Vulkan，编译应用不需要额外 build tag。它的定时排在 nsgo（09:05）之后 1 小时，即 10:05，距基座已过十小时，脚本按常规最多等基座 5 分钟。
 
-asuka 按钮同样要求对应版本的基础镜像已经推送；`asuka_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/egoist/asuka@latest`，例如 `v0.1.1`），解析失败时回退 `ASUKA_FALLBACK_VERSION`（`v0.1.0`）交给 `go install`；装不上时脚本还会自动降一个 patch 版本重试一次（只降一次），细节见 [asuka/README.md](asuka/README.md)。镜像装 GTK4 / libadwaita 开发包与无头运行库，编译 Linux 桌面应用不需要额外 build tag；asuka 是 pre-1.0 的实验项目、没有 `version` 子命令，冒烟用 `asuka --help`。它的定时任务已停用，仅按需手动触发。
+asuka 按钮同样要求对应版本的基础镜像已经推送；`asuka_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/egoist/asuka@latest`，例如 `v0.3.3`），解析失败时回退 `ASUKA_FALLBACK_VERSION`（`v0.1.0`）；装不上时脚本还会自动降一个 patch 版本重试一次（只降一次），细节见 [asuka/README.md](asuka/README.md)。镜像装 GTK4 / libadwaita 开发包与无头运行库，编译 Linux 桌面应用不需要额外 build tag。CLI 优先下载官方预编译二进制（`asuka-linux-{x64,arm64}.tar.gz`，CNB 侧走 `GITHUB_MIRROR` 镜像），没有二进制或下载失败才回退 `go install`；探针只读 release 的 `SHA256SUMS`，不现场编译。asuka 有 `version` 子命令但源码编译只打印 `dev`，冒烟用 `asuka --help`。它的定时任务已停用，仅按需手动触发。
 
 ## imports 与脚本执行
 

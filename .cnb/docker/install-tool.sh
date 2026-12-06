@@ -38,6 +38,11 @@ case "$(uname -m)" in
     exit 1
     ;;
 esac
+# 有的仓库把 amd64 写成 x64（asuka 就是），单独留一份，表里按需取用
+case "${arch}" in
+  amd64) cpu=x64 ;;
+  *) cpu="${arch}" ;;
+esac
 
 v=${ver#v}
 repo=''
@@ -100,6 +105,21 @@ case "${tool}" in
   hugo)
     repo=gohugoio/hugo
     file="hugo_extended_${v}_linux-${arch}.tar.gz"
+    ;;
+  asuka)
+    # 只发 Linux 的 asuka-linux-{x64,arm64}(.tar.gz)，包里就一个 asuka 可执行文件；
+    # 上游 README 只给 install.sh，资产本身的命名与 checksum 都在 SHA256SUMS 里。
+    repo=egoist/asuka
+    file="asuka-linux-${cpu}.tar.gz"
+    ;;
+  nsgo)
+    repo=nsgo-dev/nsgo
+    file="nsgo_${v}_linux_${arch}.tar.gz"
+    ;;
+  viva)
+    # viva 的资产名里版本号带 v 前缀（viva_v0.6.12_linux_amd64.tar.gz）
+    repo=vivaui/viva
+    file="viva_v${v}_linux_${arch}.tar.gz"
     ;;
   *)
     echo "没有官方二进制，回退 go install：${tool}" >&2

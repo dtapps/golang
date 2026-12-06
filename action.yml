@@ -216,8 +216,9 @@ runs:
             default_package=""
             ;;
           asuka)
-            # 与镜像 Dockerfile.asuka 一致：go install github.com/egoist/asuka/cmd/asuka。
-            # asuka 没有 version 子命令，版本从 `go version -m` 的内嵌模块信息读。
+            # 镜像里是「官方预编译二进制优先、go install 兜底」；这里（runner 上装 CLI，
+            # 还可能是 macOS / Windows）仍统一走 go install，避免再维护一套资产名映射。
+            # asuka 有 version 子命令，但源码编译只打印 dev，版本从 `go version -m` 读。
             # --platform 按 README 示例显式传；macOS 的平台名是 mac（不是 darwin）。
             # Linux 构建在变体镜像里跑，macOS / Windows 走原生 runner 用各自平台名。
             case "${RUNNER_OS:-Linux}" in

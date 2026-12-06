@@ -4,7 +4,8 @@
 # 在 Dockerfile.golang 产出的镜像之上做两件事：
 #   1. 安装运行 / 调试 nsgo 桌面程序所需的系统依赖（GTK 4、WebKitGTK 6.0、
 #      Pango / Cairo、GStreamer，外加无头运行库）
-#   2. go install nsgo CLI（模块 github.com/nsgo-dev/nsgo，命令在 cmd/nsgo）
+#   2. 安装 nsgo CLI（官方预编译二进制优先，装不上才回退
+#      go install github.com/nsgo-dev/nsgo/cmd/nsgo）
 #
 # nsgo 在 Linux 上走 GTK4 后端，用 purego 在运行期 dlopen 系统库，不需要 cgo。
 # 所以这里装的是运行期库，同时保留对应的 -dev 包，方便使用者项目自己写 cgo 绑定。
@@ -23,8 +24,8 @@
 # nsgo：https://github.com/nsgo-dev/nsgo
 #   上游旧地址 github.com/oneo-me/nsgo 会重定向到这里；Go 模块路径是
 #   github.com/nsgo-dev/nsgo，写成 oneo-me 会解析不到。
-#   上游目前没有发 tag，@latest 会解析成伪版本（v0.0.0-<时间>-<哈希>）；CI 解析失败
-#   时回退 latest 交给 go install，元数据里记 latest。
+#   上游从 v0.5.0 起发 tag，@latest 解析成具体 tag，install-tool 能直接下二进制；
+#   解析到伪版本（v0.0.0-<时间>-<哈希>）或解析失败时没有对应资产，回退 go install。
 # NSGO_VERSION 是 github.com/nsgo-dev/nsgo 的版本，默认 latest；CI 会先解析成具体
 # 版本再传进来，裸 build 由 go 解析。
 # ===================================================================
@@ -38,6 +39,9 @@ ARG TARGETPLATFORM
 
 ARG GOLANG_IMAGE
 ARG NSGO_VERSION=latest
+# 官方二进制从 GitHub Release 下载；GitHub 侧留空直连，CNB 侧由构建脚本传镜像前缀，
+# 与基座 Dockerfile.golang 的 GITHUB_MIRROR 同一套语义（install-tool.sh 读它）。
+ARG GITHUB_MIRROR=""
 ARG IMAGE_VERSION=dev
 ARG VCS_REF=unknown
 ARG BUILD_DATE=1970-01-01T00:00:00Z
@@ -122,20 +126,28 @@ RUN set -eux; \
     dpkg-query -W ${apt_packages}
 
 # 2. 安装 nsgo CLI
-# 模块缓存与编译缓存挂在构建节点上，不进入镜像层。
+# 与基座里其它 CLI 同一个约定：官方预编译二进制优先（nsgo_<ver>_linux_{amd64,arm64}.tar.gz），
+# 下载即用、不用编译；没有二进制（伪版本 / 上游没发资产 / 下载失败）才回退 go install。
+# GitHub 侧直连 github.com，GITHUB_MIRROR 留空。
+# 二进制装到 /usr/local/bin/nsgo，编译回退落在 /go/bin/nsgo，两个目录都在 PATH 里。
+# 编译兜底时模块缓存与编译缓存挂在构建节点上，不进入镜像层。
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     set -eux; \
     echo "[${TARGETPLATFORM:-unknown}] nsgo 目标版本: ${NSGO_VERSION}"; \
-    go install -v "github.com/nsgo-dev/nsgo/cmd/nsgo@${NSGO_VERSION}"; \
-    test -x "${GOPATH}/bin/nsgo"; \
+    if ! command -v install-tool >/dev/null 2>&1 \
+    || ! install-tool nsgo "${NSGO_VERSION}"; then \
+      echo "[${TARGETPLATFORM:-unknown}] 官方二进制不可用，回退 go install（现场编译）"; \
+      go install -v "github.com/nsgo-dev/nsgo/cmd/nsgo@${NSGO_VERSION}"; \
+    fi; \
+    command -v nsgo; \
     echo "[${TARGETPLATFORM:-unknown}] --- nsgo 安装的 ---"; \
     nsgo --help 2>&1 || true
 
 # -------------------------------------------------------------------
 # OCI 元数据标签
 # 放在最后：BUILD_DATE / VCS_REF / IMAGE_VERSION 每次构建都变，放在前面会让
-# apt 与 go install 这两层的缓存键跟着每次提交一起变，层缓存直接失效。
+# apt 与 nsgo 安装这两层的缓存键跟着每次提交一起变，层缓存直接失效。
 # -------------------------------------------------------------------
 LABEL org.opencontainers.image.source="${IMAGE_SOURCE}" \
     org.opencontainers.image.url="${IMAGE_SOURCE}" \

@@ -361,8 +361,8 @@ printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
 MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2)"
 
 # ---------- 3.1 解析 viva 版本（层缓存的前提） ----------
-# 解析 github.com/vivaui/viva@latest，用与 Dockerfile 相同的 GOPROXY 再 go install，
-# 保证解析与安装一致。
+# 解析 github.com/vivaui/viva@latest，走与 Dockerfile 相同的 GOPROXY；镜像里优先下这个
+# tag 的官方二进制（下载失败再回退 go install），保证解析与安装一致。
 DOCKERFILE_GOPROXY="$(read_env GOPROXY "$DOCKERFILE_GOLANG")"
 
 VIVA_VERSION="$(resolve_version "${viva_version}" "${VIVA_VERSION_DEFAULT}" resolve_viva_latest viva_version)"
@@ -559,16 +559,30 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     # Vulkan 光有加载器不够，还要有 ICD 驱动（mesa 的 lavapipe）
     [ -n "$(find /usr/share/vulkan/icd.d -name "*.json" -print -quit)" ] \
       || fail="$fail vulkan-icd"
-    # viva 的版本直接读二进制里嵌入的模块信息（模块路径 github.com/vivaui/viva）
+    # 官方预编译二进制的 buildinfo 是 (devel)（版本走 -ldflags 注入，只能从 `viva version`
+    # 读）；go install 装的那份反过来，buildinfo 里才有 tag。两条路都要能验。
     viva_mod="$(go version -m "$(command -v viva)" 2>/dev/null \
       | sed -n "s/^[[:space:]]*mod[[:space:]]\{1,\}github\.com\/vivaui\/viva[[:space:]]\{1,\}\([^[:space:]]*\).*/\1/p" \
       | head -n 1)"
-    if [ "$EXPECT_VIVA" != "latest" ]; then
-      [ "$viva_mod" = "$EXPECT_VIVA" ] || fail="$fail viva-version(${viva_mod:-空})"
-    fi
-    # viva 得能跑起来；--version 不依赖显示环境。
-    viva_out="$(viva --version 2>&1 || true)"
+    case "$viva_mod" in "(devel)" | devel) viva_mod="" ;; esac
+    viva_mod="${viva_mod%%+*}"
+    # viva 得能跑起来；`version` 不依赖显示环境（老版本只认 --version，两个都试）
+    viva_out="$(viva version 2>&1 || viva --version 2>&1 || true)"
     [ -n "$viva_out" ] || fail="$fail run:viva"
+    viva_tag="$(printf "%s" "$viva_out" | grep -oE "v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?" | head -n 1)"
+    case "$viva_tag" in
+      v[0-9]*) : ;;
+      [0-9]*) viva_tag="v$viva_tag" ;;
+      *) viva_tag="" ;;
+    esac
+    viva_tag="${viva_tag%%+*}"
+    if [ "$EXPECT_VIVA" != "latest" ]; then
+      if [ -n "$viva_mod" ]; then
+        [ "$viva_mod" = "$EXPECT_VIVA" ] || fail="$fail viva-version($viva_mod)"
+      else
+        [ "$viva_tag" = "$EXPECT_VIVA" ] || fail="$fail viva-version(${viva_tag:-空})"
+      fi
+    fi
     # 这个镜像是 golang + viva：别的变体 CLI 不该出现
     for other in fnpack wails3 wails fyne mygo bun gogio nsgo asuka; do
       if command -v "$other" >/dev/null 2>&1; then fail="$fail $other-present"; fi

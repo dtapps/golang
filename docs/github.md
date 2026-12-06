@@ -138,7 +138,7 @@ fork 后自动推到 `ghcr.io/<你的账号>/golang`，rename 仓库也不需要
 - `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-nsgo.sh`（`STAGE=merge`）→ Step Summary → artifact
 - 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍）
 
-`nsgo_version` 留空时脚本先 `go list -m github.com/nsgo-dev/nsgo@latest` 解析最新版本（上游无 tag，得到伪版本，如 `v0.0.0-20251115000000-abcdef123456`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析。模块路径是 `github.com/nsgo-dev/nsgo`（`github.com/oneo-me/nsgo` 会重定向到这里）。镜像装 GTK4 / WebKitGTK 6.0 / GStreamer 开发包与无头运行库，Linux 后端纯 Go、运行期 `dlopen`，编译应用不需要额外 build tag。
+`nsgo_version` 留空时脚本先 `go list -m github.com/nsgo-dev/nsgo@latest` 解析最新版本（v0.5.0 起有 tag，早期是伪版本）再传进 `--build-arg`；解析失败回退 `latest`。CLI 优先下载官方预编译二进制（`nsgo_<ver>_linux_{amd64,arm64}.tar.gz`），没有二进制才回退 `go install`。模块路径是 `github.com/nsgo-dev/nsgo`（`github.com/oneo-me/nsgo` 会重定向到这里）。镜像装 GTK4 / WebKitGTK 6.0 / GStreamer 开发包与无头运行库，Linux 后端纯 Go、运行期 `dlopen`，编译应用不需要额外 build tag。
 
 ### `build-viva.yml`
 
@@ -149,7 +149,7 @@ fork 后自动推到 `ghcr.io/<你的账号>/golang`，rename 仓库也不需要
 - `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-viva.sh`（`STAGE=merge`）→ Step Summary → artifact
 - 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍）
 
-`viva_version` 留空时脚本先 `go list -m github.com/vivaui/viva@latest` 解析最新稳定 tag（如 `v0.6.4`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析。镜像装 XCB / Vulkan 开发包与无头运行库，另带 GTK3 / WebKit2GTK 4.1（可选的 `vivagtk` 构建标记用）；Linux 默认后端是 XCB + Vulkan，编译应用不需要额外 build tag。它距基座（00:05 UTC）已过十小时，脚本按常规等待基座标签最多 5 分钟。
+`viva_version` 留空时脚本先 `go list -m github.com/vivaui/viva@latest` 解析最新稳定 tag（如 `v0.6.12`）再传进 `--build-arg`；解析失败回退 `latest`。CLI 优先下载官方预编译二进制（`viva_v<ver>_linux_{amd64,arm64}.tar.gz`），没有二进制才回退 `go install`。镜像装 XCB / Vulkan 开发包与无头运行库，另带 GTK3 / WebKit2GTK 4.1（可选的 `vivagtk` 构建标记用）；Linux 默认后端是 XCB + Vulkan，编译应用不需要额外 build tag。它距基座（00:05 UTC）已过十小时，脚本按常规等待基座标签最多 5 分钟。
 
 ### `build-asuka.yml`
 
@@ -160,7 +160,7 @@ fork 后自动推到 `ghcr.io/<你的账号>/golang`，rename 仓库也不需要
 - `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-asuka.sh`（`STAGE=merge`）→ Step Summary → artifact
 - 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍）
 
-`asuka_version` 留空时脚本先 `go list -m github.com/egoist/asuka@latest` 解析最新稳定 tag（如 `v0.1.1`），解析失败回退 `ASUKA_FALLBACK_VERSION`（`v0.1.0`），再由 Dockerfile 在构建时 `go install`；装不上时脚本还会自动降一个 patch 版本重试一次（只降一次），细节见 [asuka/README.md](asuka/README.md)。镜像装 GTK4 / libadwaita 开发包与无头运行库，编译 Linux 桌面应用不需要额外 build tag。asuka 是 pre-1.0 的实验项目、没有 `version` 子命令，冒烟用 `asuka --help`。它距基座（00:05 UTC）已过十一小时，是最后一个变体，脚本按常规等待基座标签最多 5 分钟。
+`asuka_version` 留空时脚本先 `go list -m github.com/egoist/asuka@latest` 解析最新稳定 tag（如 `v0.3.3`），解析失败回退 `ASUKA_FALLBACK_VERSION`（`v0.1.0`）；装不上时脚本还会自动降一个 patch 版本重试一次（只降一次），细节见 [asuka/README.md](asuka/README.md)。镜像装 GTK4 / libadwaita 开发包与无头运行库，编译 Linux 桌面应用不需要额外 build tag。CLI 优先下载官方预编译二进制（`asuka-linux-{x64,arm64}.tar.gz`），没有二进制或下载失败才回退 `go install`；探针只读 release 的 `SHA256SUMS`，不现场编译。asuka 有 `version` 子命令但源码编译只打印 `dev`，冒烟用 `asuka --help`。它距基座（00:05 UTC）已过十一小时，是最后一个变体，脚本按常规等待基座标签最多 5 分钟。
 
 ## 并发与排队
 

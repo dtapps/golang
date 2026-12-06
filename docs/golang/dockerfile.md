@@ -97,7 +97,7 @@ COPY --chmod=0755 .cnb/docker/install-tool.sh /usr/local/bin/install-tool
 `install-tool` 的行为：
 
 - 只认具体版本号：传 `latest`（解析失败时的兜底）直接返回非 0，交给 `go install @latest` 自己解析；
-- 按 `uname -m` 选 amd64 / arm64；
+- 按 `uname -m` 选 amd64 / arm64；个别仓库把 amd64 写成 `x64`（asuka），表里另用 `cpu` 变量；
 - 下载顺序 **DaoCloud 镜像（`GITHUB_MIRROR`）→ `https://github.com`**，任一次成功即停；两次都失败才返回非 0。GitHub 侧没有 `GITHUB_MIRROR`，直接走官方源；
 - 解包支持两种形态：`tar.gz`（含嵌套目录，如 golangci-lint 的 `golangci-lint-2.x-linux-amd64/`）和裸二进制（shfmt）；解压后按工具名在目录树里找可执行文件；
 - 装到 `/usr/local/bin`，`go install` 装到 `/go/bin`，两者都在 `PATH` 里，冒烟断言不用改。
@@ -118,10 +118,13 @@ COPY --chmod=0755 .cnb/docker/install-tool.sh /usr/local/bin/install-tool
 | gcov2lcov     | jandelgado/gcov2lcov      | `gcov2lcov_<ver>_linux_{arm64,amd64}.tar.gz`        |
 | task          | go-task/task              | `task_linux_{arm64,amd64}.tar.gz`（文件名不带版本） |
 | gh            | cli/cli                   | `gh_<ver>_linux_{arm64,amd64}.tar.gz`               |
+| asuka         | egoist/asuka              | `asuka-linux-{x64,arm64}.tar.gz`（amd64 叫 `x64`）  |
+| nsgo          | nsgo-dev/nsgo             | `nsgo_<ver>_linux_{arm64,amd64}.tar.gz`             |
+| viva          | vivaui/viva               | `viva_v<ver>_linux_{arm64,amd64}.tar.gz`            |
 
 `cnb` 不走 `install-tool`，也不用 cnb.cool Releases 的独立二进制：那个二进制是 Bun 单文件可执行（约 100MB），在受限 seccomp / 无 io_uring 的构建沙箱里会启动即 `SIGABRT`（exit 134）。改为安装官方 npm 包 `@cnbcool/cnb-cli`——它的 `dist` 是 `bun --target node` 的产物，跑在镜像已有的 Node 上，不依赖 Bun 运行时。Dockerfile 里单独一层，`latest` 直接用 npm 的 `@latest`；钉版本时用 `@<x.y.z>`（与 Releases 版本号一致、不带 `v`），该版本在 npm 上不存在时回退 `@latest`。
 
-没有官方二进制、只能 `go install` 的（都已核实 latest release 资产数为 0）：`ent` / `entc`、`govulncheck`、`markdownfmt`、`jsonfmt`、`gocover-cobertura`，以及变体镜像里的 `wails`（wailsapp/wails v2）、`wails3`（v3）、`fyne`（fyne-io/tools）、`gogio`（gioui/gio）、`mygo`（egoist/mygo）。
+没有官方二进制、只能 `go install` 的（2026-12-06 复核：`wailsapp/wails` 的 v2.17.1 / v3.1.0、`fyne-io/tools` 的 v1.7.5、`egoist/mygo` 的 v0.11.1 资产列表都是空的，`gioui/gio` 没有 release）：`ent` / `entc`、`govulncheck`、`markdownfmt`、`jsonfmt`、`gocover-cobertura`，以及变体镜像里的 `wails`（wailsapp/wails v2）、`wails3`（v3）、`fyne`（fyne-io/tools）、`gogio`（gioui/gio）、`mygo`（egoist/mygo）。
 
 两份 `install-tool.sh`（`.cnb/`、`.github/` 各一份）内容必须一致，由 `make format-shell` / `make lint-shell` 一并检查。
 
