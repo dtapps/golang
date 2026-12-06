@@ -55,11 +55,11 @@
 | `.cnb/workflows/build-gio.yml`       | CNB 触发器（gio）                    | 依赖基础镜像已推送              |
 | `.cnb/workflows/build-nsgo.yml`      | CNB 触发器（nsgo）                   | 依赖基础镜像已推送              |
 | `.cnb/workflows/build-viva.yml`      | CNB 触发器（viva）                   | 独立定时，排在 nsgo 之后 1 小时 |
-| `.cnb/workflows/build-asuka.yml`     | CNB 触发器（asuka）                  | 独立定时，排在 viva 之后 1 小时 |
+| `.cnb/workflows/build-asuka.yml`     | CNB 触发器（asuka）                  | 定时任务暂时停用                |
 | `.github/workflows/build-golang.yml` | GitHub 触发器（golang）              | QEMU、Step Summary              |
 | `.github/workflows/build-fnpack.yml` | GitHub 触发器（fnpack）              | 独立定时                        |
 | `.github/workflows/build-wails3.yml` | GitHub 触发器（wails3）              | 独立定时                        |
-| `.github/workflows/build-wails2.yml` | GitHub 触发器（wails2）              | 定时任务暂时停用                |
+| `.github/workflows/build-wails2.yml` | GitHub 触发器（wails2）              | 独立定时                        |
 | `.github/workflows/build-fyne.yml`   | GitHub 触发器（fyne）                | 独立定时                        |
 | `.github/workflows/build-mygo.yml`   | GitHub 触发器（mygo）                | 独立定时                        |
 | `.github/workflows/build-gio.yml`    | GitHub 触发器（gio）                 | 独立定时                        |

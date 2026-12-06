@@ -85,7 +85,7 @@ fork 后自动推到 `ghcr.io/<你的账号>/golang`，rename 仓库也不需要
 ### `build-wails2.yml`
 
 - 触发：
-  - `schedule`：暂时停用（仅手动；旧版 wails2 没必要每天跟踪上游，见 [维护 — 日常构建](golang/maintenance.md)）
+  - `schedule`：每天 21:05 UTC（北京 05:05），比 `build-wails3` 晚 1 小时
   - `workflow_dispatch`：手动，要求对应版本的基础镜像已存在；可填 `version` / `wails2_version`
 - `build` 作业：检出 → 释放磁盘 → QEMU → buildx → `source .github/scripts/build-wails2.sh` → Step Summary → artifact
 - 超时：120 分钟（`go install` 要按 amd64 + arm64 各编译一遍 wails CLI，arm64 那趟走 QEMU）
@@ -170,7 +170,7 @@ concurrency:
 `queue` 默认是 `single`（只留 1 个 pending，后来的 run 顶掉早先的 pending），这正是「连续触发时旧运行被取消」的来源；`max` 是 GitHub 2026-05 起支持的值。两条约束：
 
 - `queue: max` 不能与 `cancel-in-progress: true` 组合，否则 workflow 校验失败。
-- 排队只发生在「同一个 workflow、同一个分支」的多次触发之间。各变体镜像的先后顺序仍只靠定时任务保证（基座到 fnpack 3 小时，之后各变体按 04:05 至 11:05 依次错开）；手动同时触发各 workflow 时会并行，各变体依旧靠脚本里那 5 分钟等基础镜像标签。
+- 排队只发生在「同一个 workflow、同一个分支」的多次触发之间。各变体镜像的先后顺序仍只靠定时任务保证（基座到 fnpack 3 小时，之后各变体按 04:05 起依次错开）；手动同时触发各 workflow 时会并行，各变体依旧靠脚本里那 5 分钟等基础镜像标签。
 
 参考：[GitHub Docs — Control the concurrency of workflows and jobs](https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/control-the-concurrency-of-workflows-and-jobs)。
 
@@ -263,16 +263,16 @@ permissions:
 
 ## 与 CNB 的差异
 
-| 维度          | CNB                                                                                                                            | GitHub                                                                                                                                        |
-|---------------|--------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
-| 镜像名来源    | `CNB_DOCKER_REGISTRY` + `CNB_REPO_SLUG_LOWERCASE`                                                                              | `ghcr.io` + `GITHUB_REPOSITORY`                                                                                                               |
-| 登录          | `CNB_TOKEN_USER_NAME` / `CNB_TOKEN`                                                                                            | `GITHUB_ACTOR` / `GITHUB_TOKEN`                                                                                                               |
-| 定时任务      | golang 00:05、fnpack 03:05、wails3 04:05、fyne 06:05、mygo 07:05、gio 08:05、nsgo 09:05、viva 10:05、asuka 11:05 Asia/Shanghai | golang 16:05、fnpack 19:05、wails3 20:05、fyne 22:05、mygo 23:05、gio 00:05、nsgo 01:05、viva 02:05、asuka 03:05 UTC                          |
-| 多架构        | docker 服务自带                                                                                                                | `setup-qemu-action` + `setup-buildx-action`                                                                                                   |
-| GitHub 下载源 | `https://files.m.daocloud.io`                                                                                                  | 直连 `github.com` / `nodejs.org`                                                                                                              |
-| 容器内 git    | 运行时：`CI=true`、`CNB=true`、`GIT_SHIM_SAFE_DIRECTORY=true`（需显式传）时调用 git 写系统级 `safe.directory '*'`（git 包装）  | 运行时：`CI=true`、`GITHUB_ACTIONS=true`、`GIT_SHIM_SAFE_DIRECTORY=true`（action 自动带）时调用 git 写系统级 `safe.directory '*'`（git 包装） |
-| 元数据        | commit annotation                                                                                                              | Step Summary + artifact                                                                                                                       |
-| 磁盘准备      | 无                                                                                                                             | 删除预装 SDK，释放空间                                                                                                                        |
+| 维度          | CNB                                                                                                                                 | GitHub                                                                                                                                        |
+|---------------|-------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+| 镜像名来源    | `CNB_DOCKER_REGISTRY` + `CNB_REPO_SLUG_LOWERCASE`                                                                                   | `ghcr.io` + `GITHUB_REPOSITORY`                                                                                                               |
+| 登录          | `CNB_TOKEN_USER_NAME` / `CNB_TOKEN`                                                                                                 | `GITHUB_ACTOR` / `GITHUB_TOKEN`                                                                                                               |
+| 定时任务      | golang 00:05、fnpack 03:05、wails3 04:05、fyne 06:05、mygo 07:05、gio 08:05、nsgo 09:05、viva 10:05 Asia/Shanghai（asuka 暂时停用） | golang 16:05、fnpack 19:05、wails3 20:05、wails2 21:05、fyne 22:05、mygo 23:05、gio 00:05、nsgo 01:05、viva 02:05、asuka 03:05 UTC            |
+| 多架构        | docker 服务自带                                                                                                                     | `setup-qemu-action` + `setup-buildx-action`                                                                                                   |
+| GitHub 下载源 | `https://files.m.daocloud.io`                                                                                                       | 直连 `github.com` / `nodejs.org`                                                                                                              |
+| 容器内 git    | 运行时：`CI=true`、`CNB=true`、`GIT_SHIM_SAFE_DIRECTORY=true`（需显式传）时调用 git 写系统级 `safe.directory '*'`（git 包装）       | 运行时：`CI=true`、`GITHUB_ACTIONS=true`、`GIT_SHIM_SAFE_DIRECTORY=true`（action 自动带）时调用 git 写系统级 `safe.directory '*'`（git 包装） |
+| 元数据        | commit annotation                                                                                                                   | Step Summary + artifact                                                                                                                       |
+| 磁盘准备      | 无                                                                                                                                  | 删除预装 SDK，释放空间                                                                                                                        |
 
 ## 标签契约
 

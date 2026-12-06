@@ -4,24 +4,24 @@
 
 ## 目录与职责
 
-| 路径                          | 职责                                                                                                                                                                                    |
-|-------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `.cnb.yml`                    | 仅 `include` 列表；各镜像的 cron（00:05 golang、03:05 fnpack、04:05 wails3、06:05 fyne、07:05 mygo、08:05 gio、09:05 nsgo、10:05 viva、11:05 asuka）与手动按钮都在对应 `build-*.yml` 内 |
-| `.cnb/workflows/`             | 构建、扫描、评审、文档生成、知识库                                                                                                                                                      |
-| `.cnb/docker/`                | CNB 侧的 Dockerfile（golang / fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka）                                                                                      |
-| `.cnb/scripts/`               | CNB 侧的构建脚本（golang / fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 各一份）与构建记录脚本 `announce-build.sh`                                                |
-| `.cnb/web_trigger.yml`        | 手动按钮、权限、输入项                                                                                                                                                                  |
-| `.cnb/annotation.json`        | golang 构建元数据（`.gitignore` 已排除），由 annotation 插件读取                                                                                                                        |
-| `.cnb/annotation-fnpack.json` | fnpack 构建元数据（`.gitignore` 已排除）                                                                                                                                                |
-| `.cnb/annotation-wails3.json` | wails3 构建元数据（`.gitignore` 已排除）                                                                                                                                                |
-| `.cnb/annotation-wails2.json` | wails2 构建元数据（`.gitignore` 已排除）                                                                                                                                                |
-| `.cnb/annotation-fyne.json`   | fyne 构建元数据（`.gitignore` 已排除）                                                                                                                                                  |
-| `.cnb/annotation-mygo.json`   | mygo 构建元数据（`.gitignore` 已排除）                                                                                                                                                  |
-| `.cnb/annotation-gio.json`    | gio 构建元数据（`.gitignore` 已排除）                                                                                                                                                   |
-| `.cnb/annotation-nsgo.json`   | nsgo 构建元数据（`.gitignore` 已排除）                                                                                                                                                  |
-| `.cnb/annotation-viva.json`   | viva 构建元数据（`.gitignore` 已排除）                                                                                                                                                  |
-| `.cnb/annotation-asuka.json`  | asuka 构建元数据（`.gitignore` 已排除）                                                                                                                                                 |
-| `.cnb/security/`              | 代码扫描配置                                                                                                                                                                            |
+| 路径                          | 职责                                                                                                                                                                                                    |
+|-------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `.cnb.yml`                    | 仅 `include` 列表；各镜像的 cron（00:05 golang、03:05 fnpack、04:05 wails3、06:05 fyne、07:05 mygo、08:05 gio、09:05 nsgo、10:05 viva；wails2 / asuka 定时暂时停用）与手动按钮都在对应 `build-*.yml` 内 |
+| `.cnb/workflows/`             | 构建、扫描、评审、文档生成、知识库                                                                                                                                                                      |
+| `.cnb/docker/`                | CNB 侧的 Dockerfile（golang / fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka）                                                                                                      |
+| `.cnb/scripts/`               | CNB 侧的构建脚本（golang / fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 各一份）与构建记录脚本 `announce-build.sh`                                                                |
+| `.cnb/web_trigger.yml`        | 手动按钮、权限、输入项                                                                                                                                                                                  |
+| `.cnb/annotation.json`        | golang 构建元数据（`.gitignore` 已排除），由 annotation 插件读取                                                                                                                                        |
+| `.cnb/annotation-fnpack.json` | fnpack 构建元数据（`.gitignore` 已排除）                                                                                                                                                                |
+| `.cnb/annotation-wails3.json` | wails3 构建元数据（`.gitignore` 已排除）                                                                                                                                                                |
+| `.cnb/annotation-wails2.json` | wails2 构建元数据（`.gitignore` 已排除）                                                                                                                                                                |
+| `.cnb/annotation-fyne.json`   | fyne 构建元数据（`.gitignore` 已排除）                                                                                                                                                                  |
+| `.cnb/annotation-mygo.json`   | mygo 构建元数据（`.gitignore` 已排除）                                                                                                                                                                  |
+| `.cnb/annotation-gio.json`    | gio 构建元数据（`.gitignore` 已排除）                                                                                                                                                                   |
+| `.cnb/annotation-nsgo.json`   | nsgo 构建元数据（`.gitignore` 已排除）                                                                                                                                                                  |
+| `.cnb/annotation-viva.json`   | viva 构建元数据（`.gitignore` 已排除）                                                                                                                                                                  |
+| `.cnb/annotation-asuka.json`  | asuka 构建元数据（`.gitignore` 已排除）                                                                                                                                                                 |
+| `.cnb/security/`              | 代码扫描配置                                                                                                                                                                                            |
 
 GitHub 侧有一份对应的实现（`.github/`），两边不互相引用，见文末「跨平台同步」。
 
@@ -68,7 +68,7 @@ ASUKA_IMAGE="${IMAGE}/asuka"                                       # golang/asuk
 | `'crontab: 5 8 * * *'`                                                           | `.cnb/workflows/build-gio.yml` 的 `main`                            | 每天 08:05 构建 gio（用 00:05 的基础镜像）                                             |
 | `'crontab: 5 9 * * *'`                                                           | `.cnb/workflows/build-nsgo.yml` 的 `main`                           | 每天 09:05 构建 nsgo（用 00:05 的基础镜像）                                            |
 | `'crontab: 5 10 * * *'`                                                          | `.cnb/workflows/build-viva.yml` 的 `main`                           | 每天 10:05 构建 viva（用 00:05 的基础镜像）                                            |
-| `'crontab: 5 11 * * *'`                                                          | `.cnb/workflows/build-asuka.yml` 的 `main`                          | 每天 11:05 构建 asuka（用 00:05 的基础镜像）                                           |
+| asuka 定时（暂时停用）                                                           | `.cnb/workflows/build-asuka.yml` 的注释块                           | asuka 的定时任务暂时停用，仅手动按钮触发                                               |
 | `web_trigger_build_golang`                                                       | `.cnb/workflows/build-golang.yml`                                   | 手动构建 golang，可传 `version`                                                        |
 | `web_trigger_build_fnpack`                                                       | `.cnb/workflows/build-fnpack.yml`                                   | 手动构建 fnpack，可传 `version` / `fnpack_version`                                     |
 | `web_trigger_build_wails3`                                                       | `.cnb/workflows/build-wails3.yml`                                   | 手动构建 wails3，可传 `version` / `wails3_version`                                     |
@@ -119,7 +119,7 @@ nsgo 按钮同样要求对应版本的基础镜像已经推送；`nsgo_version` 
 
 viva 按钮同样要求对应版本的基础镜像已经推送；`viva_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/vivaui/viva@latest`，例如 `v0.6.4`），解析失败时回退 `latest` 交给 `go install`。镜像装 XCB / Vulkan 开发包与无头运行库，另带 GTK3 / WebKit2GTK 4.1（可选的 `vivagtk` 构建标记用）；Linux 默认后端是 XCB + Vulkan，编译应用不需要额外 build tag。它的定时排在 nsgo（09:05）之后 1 小时，即 10:05，距基座已过十小时，脚本按常规最多等基座 5 分钟。
 
-asuka 按钮同样要求对应版本的基础镜像已经推送；`asuka_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/egoist/asuka@latest`，例如 `v0.1.1`），解析失败时回退 `ASUKA_FALLBACK_VERSION`（`v0.1.0`）交给 `go install`；装不上时脚本还会自动降一个 patch 版本重试一次（只降一次），细节见 [asuka/README.md](asuka/README.md)。镜像装 GTK4 / libadwaita 开发包与无头运行库，编译 Linux 桌面应用不需要额外 build tag；asuka 是 pre-1.0 的实验项目、没有 `version` 子命令，冒烟用 `asuka --help`。它的定时排在 viva（10:05）之后 1 小时，即 11:05，是最后一个变体，距基座已过十一小时。
+asuka 按钮同样要求对应版本的基础镜像已经推送；`asuka_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/egoist/asuka@latest`，例如 `v0.1.1`），解析失败时回退 `ASUKA_FALLBACK_VERSION`（`v0.1.0`）交给 `go install`；装不上时脚本还会自动降一个 patch 版本重试一次（只降一次），细节见 [asuka/README.md](asuka/README.md)。镜像装 GTK4 / libadwaita 开发包与无头运行库，编译 Linux 桌面应用不需要额外 build tag；asuka 是 pre-1.0 的实验项目、没有 `version` 子命令，冒烟用 `asuka --help`。它的定时任务已停用，仅按需手动触发。
 
 ## imports 与脚本执行
 

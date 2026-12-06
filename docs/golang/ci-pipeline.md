@@ -31,7 +31,7 @@ fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 镜像都 `FR
 | `'crontab: 5 8 * * *'`                                                           | `.cnb/workflows/build-gio.yml` 的 `main`                            | 每天 08:05 构建 gio 镜像；使用 00:05 产出的基础镜像                         |
 | `'crontab: 5 9 * * *'`                                                           | `.cnb/workflows/build-nsgo.yml` 的 `main`                           | 每天 09:05 构建 nsgo 镜像；使用 00:05 产出的基础镜像                        |
 | `'crontab: 5 10 * * *'`                                                          | `.cnb/workflows/build-viva.yml` 的 `main`                           | 每天 10:05 构建 viva 镜像；使用 00:05 产出的基础镜像                        |
-| `'crontab: 5 11 * * *'`                                                          | `.cnb/workflows/build-asuka.yml` 的 `main`                          | 每天 11:05 构建 asuka 镜像；使用 00:05 产出的基础镜像                       |
+| asuka 定时（暂时停用）                                                           | `.cnb/workflows/build-asuka.yml` 的注释块                           | asuka 的定时任务暂时停用，仅手动触发                                        |
 | `web_trigger_build_golang`                                                       | `.cnb/workflows/build-golang.yml`                                   | 手动构建 golang，可传 `version`                                             |
 | `web_trigger_build_fnpack`                                                       | `.cnb/workflows/build-fnpack.yml`                                   | 手动构建 fnpack，可传 `version` / `fnpack_version`                          |
 | `web_trigger_build_wails3`                                                       | `.cnb/workflows/build-wails3.yml`                                   | 手动构建 wails3，可传 `version` / `wails3_version`                          |
@@ -48,7 +48,7 @@ fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 镜像都 `FR
 | `tag_push`                                                                       | `.cnb/workflows/knowledge-base.yml`                                 | 知识库索引（与 `push` 同一份 `cnbcool/knowledge-base` stage）               |
 | `issue.open` / `issue.close` / `issue.reopen` / `issue.update` / `issue.comment` | `.cnb/workflows/knowledge-base.yml`                                 | 知识库同步 Issue（`type: knowledge:update`，`issueSyncEnabled: true`）      |
 
-定时任务按 00:05 的 golang、03:05 的 fnpack、04:05 的 wails3、06:05 的 fyne、07:05 的 mygo、08:05 的 gio、09:05 的 nsgo、10:05 的 viva、11:05 的 asuka 依次执行，第一段留 3 小时给基座；变体都要求 00:05 推好的 `<go 版本>` 标签已经存在。
+定时任务按 00:05 的 golang、03:05 的 fnpack、04:05 的 wails3、06:05 的 fyne、07:05 的 mygo、08:05 的 gio、09:05 的 nsgo、10:05 的 viva 依次执行，第一段留 3 小时给基座；变体都要求 00:05 推好的 `<go 版本>` 标签已经存在。
 
 ### GitHub Actions
 
@@ -60,7 +60,7 @@ fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 镜像都 `FR
 | `build-fnpack` | `workflow_dispatch`                            | 手动构建，可传 `version` / `fnpack_version`（要求基础镜像已存在）               |
 | `build-wails3` | `schedule` 每天 `5 20 * * *` UTC（北京 04:05） | 构建并推送 wails3（要求基础镜像已存在）                                         |
 | `build-wails3` | `workflow_dispatch`                            | 手动构建，可传 `version` / `wails3_version`（要求基础镜像已存在）               |
-| `build-wails2` | `schedule`（暂时停用，`5 21` UTC 注释待恢复）  | 旧版不每天跟踪上游，见 [维护 — 日常构建](maintenance.md)                        |
+| `build-wails2` | `schedule` 每天 `5 21 * * *` UTC（北京 05:05） | 构建并推送 wails2（要求基础镜像已存在）                                         |
 | `build-wails2` | `workflow_dispatch`                            | 手动构建，可传 `version` / `wails2_version`（要求基础镜像已存在）               |
 | `build-fyne`   | `schedule` 每天 `5 22 * * *` UTC（北京 06:05） | 构建并推送 fyne（要求基础镜像已存在）                                           |
 | `build-fyne`   | `workflow_dispatch`                            | 手动构建，可传 `version` / `fyne_version`（要求基础镜像已存在）                 |
@@ -75,7 +75,7 @@ fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 镜像都 `FR
 | `build-asuka`  | `schedule` 每天 `5 3 * * *` UTC（北京 11:05）  | 构建并推送 asuka（要求基础镜像已存在）                                          |
 | `build-asuka`  | `workflow_dispatch`                            | 手动构建，可传 `version` / `asuka_version`（要求基础镜像已存在）                |
 
-GitHub 也按同样的节奏跑：16:05 UTC 的 golang、19:05 UTC 的 fnpack（距基座 3 小时）、20:05 UTC 的 wails3、22:05 UTC 的 fyne、23:05 UTC 的 mygo、00:05 UTC 的 gio、01:05 UTC 的 nsgo、02:05 UTC 的 viva，变体按上面的时间依次执行；各变体 workflow 都会等基础镜像标签出现（最多 5 分钟）。wails2 的定时任务暂时停用：已有新版 wails3，旧版没必要每天跟踪上游，改为按需手动触发。
+GitHub 也按同样的节奏跑：16:05 UTC 的 golang、19:05 UTC 的 fnpack（距基座 3 小时）、20:05 UTC 的 wails3、21:05 UTC 的 wails2、22:05 UTC 的 fyne、23:05 UTC 的 mygo、00:05 UTC 的 gio、01:05 UTC 的 nsgo、02:05 UTC 的 viva、03:05 UTC 的 asuka，变体按上面的时间依次执行；各变体 workflow 都会等基础镜像标签出现（最多 5 分钟）。
 
 同一 workflow、同一分支的多次触发会串行排队：不取消正在运行的旧 run，最多 100 个 `pending` 按 FIFO 等待；十个 workflow 之间不互斥，它们的先后仍只靠上面的定时错开保证。配置与约束见 [GitHub Actions 与 GHCR — 并发与排队](../github.md#并发与排队)。
 

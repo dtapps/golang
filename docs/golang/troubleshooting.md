@@ -120,7 +120,7 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 症状：`基础镜像 <registry>/<repo>:<go 版本> 不存在`。
 
 - 变体镜像必须 `FROM` 同版本的 golang 基础镜像，不会自己安装工具链。
-- CNB：确认 00:05 的 `build-golang` 定时任务成功；03:05 的 fnpack、04:05 的 wails3、06:05 的 fyne、07:05 的 mygo、08:05 的 gio、09:05 的 nsgo、10:05 的 viva、11:05 的 asuka 才有基础可用。
+- CNB：确认 00:05 的 `build-golang` 定时任务成功；03:05 的 fnpack、04:05 的 wails3、06:05 的 fyne、07:05 的 mygo、08:05 的 gio、09:05 的 nsgo、10:05 的 viva 才有基础可用（wails2 / asuka 定时暂时停用）。
 - GitHub：确认 16:05 UTC 的 `build-golang` 定时任务成功；19:05 UTC 的 fnpack、20:05 UTC 的 wails3、22:05 UTC 的 fyne、23:05 UTC 的 mygo、00:05 UTC 的 gio、01:05 UTC 的 nsgo、02:05 UTC 的 viva 才有基础可用。手动触发前先跑一次 build-golang。
 - 刚推完基础镜像就手动跑变体时，脚本会最多等 5 分钟，仍然失败说明基础镜像确实没推上去。
 
