@@ -78,7 +78,7 @@ ASUKA_IMAGE="${IMAGE}/asuka"                                       # golang/asuk
 | `'crontab: 5 0 * * *'`                                                           | `.cnb/workflows/build-golang.yml` 的 `main`                         | 每天 00:05 构建 golang；不传 version                                                   |
 | `'crontab: 5 3 * * *'`                                                           | `.cnb/workflows/build-fnpack.yml` 的 `main`                         | 每天 03:05 构建 fnpack（用 00:05 的基础镜像）                                          |
 | `'crontab: 5 4 * * *'`                                                           | `.cnb/workflows/build-wails3.yml` 的 `main`                         | 每天 04:05 构建 wails3（用 00:05 的基础镜像）                                          |
-| wails2 定时（暂时停用）                                                          | `.cnb/workflows/build-wails2.yml` 的注释块                          | wails2 的定时任务暂时停用，仅手动按钮触发，见 [维护 — 日常构建](golang/maintenance.md) |
+| wails2 定时（暂时停用）                                                          | `.cnb/workflows/build-wails2.yml` 的注释块                          | wails2 的定时任务暂时停用，仅手动按钮触发，见 [维护 — 日常构建](common/maintenance.md) |
 | `'crontab: 5 6 * * *'`                                                           | `.cnb/workflows/build-fyne.yml` 的 `main`                           | 每天 06:05 构建 fyne（用 00:05 的基础镜像）                                            |
 | `'crontab: 5 7 * * *'`                                                           | `.cnb/workflows/build-mygo.yml` 的 `main`                           | 每天 07:05 构建 mygo（用 00:05 的基础镜像）                                            |
 | `'crontab: 5 8 * * *'`                                                           | `.cnb/workflows/build-gio.yml` 的 `main`                            | 每天 08:05 构建 gio（用 00:05 的基础镜像）                                             |
@@ -212,7 +212,7 @@ docker buildx build \
   ...
 ```
 
-CNB 侧 APT / npm 使用腾讯云镜像，Go module 走「腾讯 → goproxy.cn → goproxy.io → direct」多源回退（5xx / 超时自动换源）；GitHub 侧 APT 与 Go module 用默认源。详见 [golang/mirrors.md](golang/mirrors.md)。
+CNB 侧 APT / npm 使用腾讯云镜像，Go module 走「腾讯 → goproxy.cn → goproxy.io → direct」多源回退（5xx / 超时自动换源）；GitHub 侧 APT 与 Go module 用默认源。详见 [common/mirrors.md](common/mirrors.md)。
 
 ## 缓存
 

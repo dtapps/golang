@@ -169,7 +169,7 @@ arm64 在 amd64 机器上依赖 QEMU/binfmt。本仓库两边都不用 QEMU，�
 
 ## CI 构建流程
 
-十个镜像由十个脚本分别发布。基础镜像先跑，fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 再各自 `FROM` 它。
+十个镜像各由自己的脚本发布：golang 先跑，fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 再各自 `FROM` 它。事件矩阵、手动按钮、构建阶段与标签提升的通用规则见 [../common/ci.md](../common/ci.md)；九个变体的冒烟断言写在各自 README。
 
 基础镜像（`.cnb/scripts/build-golang.sh` / `.github/scripts/build-golang.sh`）：
 
@@ -182,95 +182,23 @@ arm64 在 amd64 机器上依赖 QEMU/binfmt。本仓库两边都不用 QEMU，�
 7. amd64 冒烟（工具链齐全、版本命令可执行、fnpack 不存在；顺带用 `dpkg-query` 取 `wixl` 版本带回来）。
 8. 校验 OCI `version` 标签。
 9. 提升 `<major.minor>` 与 `latest`。
-10. 写 golang 元数据：`tools` 一行汇总各工具版本，另外每个工具再落一个扁平 key（`golangci_lint_version` 等），apt 装的系统包版本汇总成 `apt_versions`（清单取自 Dockerfile、版本取自镜像内 `dpkg`）。工具版本取**镜像里实际装上的**（冒烟容器里 `go version -m` / `node -v` 等），不是解析出的目标版本，见 [images-and-tags.md](images-and-tags.md#元数据)。
+10. 写 golang 元数据：`tools` 一行汇总各工具版本，另外每个工具再落一个扁平 key（`golangci_lint_version` 等），apt 装的系统包版本汇总成 `apt_versions`（清单取自 Dockerfile、版本取自镜像内 `dpkg`）。工具版本取**镜像里实际装上的**（冒烟容器里 `go version -m` / `node -v` 等），不是解析出的目标版本，见 [../common/metadata.md](../common/metadata.md#每个工具的版本)。
 
 > `<版本>-linux-{amd64,arm64}` 由两条 build 流水线各自直接推送，merge 阶段不再派生。
 
-fnpack 镜像（`.cnb/scripts/build-fnpack.sh` / `.github/scripts/build-fnpack.sh`）：
+变体镜像（`.cnb/scripts/build-<变体>.sh` / `.github/scripts/build-<变体>.sh`，以 fnpack 为例，其余九个同构）：
 
-1. 从同一份 Dockerfile.golang 解析 `GO_VERSION` / `DEBIAN_VERSION`，得到同一个 `<go 版本>` 标签（两侧解析的是同一个上游浮动引用 `golang:1-trixie`；若上游恰好在两条流水线之间发了新版，fnpack 会因找不到对应标签而安全失败，次日自动对齐）。
-2. 等 `golang:<go 版本>` 在 registry 出现（两侧都靠错开的定时任务保证）。
-3. 读取基础镜像的 index digest。
-4. 两条原生 build pipeline 各构建并推送 `golang/fnpack:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签）。
-5. merge 把两个单架构 index 合并成多架构 `golang/fnpack:<go 版本>`。
-6. amd64 冒烟（fnpack 存在且可执行、工具链继承成功）。
-7. 校验 OCI `version` 标签。
-8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 fnpack 的对应标签。
-9. 写 fnpack 元数据。
-
-wails3 镜像（`.cnb/scripts/build-wails3.sh` / `.github/scripts/build-wails3.sh`）：
-
-1. 解析同一个 `<go 版本>` 标签。
-2. 确定 `WAILS3_VERSION`：输入优先；留空时先用 `go list -m github.com/wailsapp/wails/v3@latest` 解析最新稳定 tag（走基座 Dockerfile 的 `GOPROXY`），解析不到才回退 `latest` 交给 `go install`。
+1. 从同一份 Dockerfile.golang 解析 `GO_VERSION` / `DEBIAN_VERSION`，得到同一个 `<go 版本>` 标签（两侧解析的是同一个上游浮动引用 `golang:1-trixie`；若上游恰好在两条流水线之间发了新版，变体会因找不到对应标签而安全失败，次日自动对齐）。
+2. 确定 `<变体>_VERSION`：输入优先；留空时逐个解析上游最新版本（来源见 [../common/ci.md](../common/ci.md) 的按钮表与各 README 的「版本策略」），解析不到才回退 `latest`。
 3. 等 `golang:<go 版本>` 在 registry 出现，并读取它的 index digest。
-4. 两条原生 build pipeline 各构建并推送 `golang/wails3:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`WAILS3_VERSION` 以 `--build-arg` 传入）。
-5. merge 把两个单架构 index 合并成多架构 `golang/wails3:<go 版本>`。
-6. amd64 冒烟（见下）。
+4. 两条原生 build pipeline 各构建并推送 `golang/<变体>:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`<变体>_VERSION` 以 `--build-arg` 传入）。
+5. merge 把两个单架构 index 合并成多架构 `golang/<变体>:<go 版本>`。
+6. amd64 冒烟（断言见该变体 README 的「冒烟断言」）。
 7. 校验 OCI `version` 标签。
-8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 wails3 的对应标签。
-9. 写 wails3 元数据（含 `wails3_version`）。
+8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升该变体的对应标签。
+9. 写该变体元数据（含 `<变体>_version`）。
 
-wails2 镜像（`.cnb/scripts/build-wails2.sh` / `.github/scripts/build-wails2.sh`）与 wails3 同构：解析 `WAILS2_VERSION`（`go list -m github.com/wailsapp/wails/v2@latest`）→ 等基座 → 原生构建并推 `golang/wails2:<go 版本>-linux-<arch>` → 合并多架构清单 → 冒烟 → 受基座约束地提升移动标签 → 写元数据。
-
-fyne 镜像（`.cnb/scripts/build-fyne.sh` / `.github/scripts/build-fyne.sh`）同样与 wails3 同构：
-
-1. 解析同一个 `<go 版本>` 标签。
-2. 确定 `FYNE_VERSION`：输入优先；留空时先用 `go list -m fyne.io/tools@latest` 解析最新稳定 tag（走基座 Dockerfile 的 `GOPROXY`），解析不到才回退 `latest` 交给 `go install`。
-3. 等 `golang:<go 版本>` 在 registry 出现，并读取它的 index digest。
-4. 两条原生 build pipeline 各构建并推送 `golang/fyne:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`FYNE_VERSION` 以 `--build-arg` 传入）。
-5. merge 把两个单架构 index 合并成多架构 `golang/fyne:<go 版本>`。
-6. amd64 冒烟（见下）。
-7. 校验 OCI `version` 标签。
-8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 fyne 的对应标签。
-9. 写 fyne 元数据（含 `fyne_version`）。
-
-mygo 镜像（`.cnb/scripts/build-mygo.sh` / `.github/scripts/build-mygo.sh`）与 fyne 同构，只是多解析一个版本：
-
-1. 解析同一个 `<go 版本>` 标签。
-2. 确定 `MYGO_VERSION` 与 `BUN_VERSION`：输入优先；留空时先用 `go list -m github.com/egoist/mygo@latest` 解析 mygo 最新稳定 tag、用 `npm view bun version` 解析 bun 最新稳定版（都走基座镜像的 GOPROXY / npm 源），解析不到才各自回退 `latest`。
-3. 等 `golang:<go 版本>` 在 registry 出现，并读取它的 index digest。
-4. 两条原生 build pipeline 各构建并推送 `golang/mygo:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`MYGO_VERSION` / `BUN_VERSION` 以 `--build-arg` 传入）。
-5. merge 把两个单架构 index 合并成多架构 `golang/mygo:<go 版本>`。
-6. amd64 冒烟（见下）。
-7. 校验 OCI `version` 标签。
-8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 mygo 的对应标签。
-9. 写 mygo 元数据（含 `mygo_version` / `bun_version`）。
-
-gio 镜像（`.cnb/scripts/build-gio.sh` / `.github/scripts/build-gio.sh`）与 mygo 同构，同样在构建前解析版本：
-
-1. 解析同一个 `<go 版本>` 标签。
-2. 确定 `GIO_VERSION`：输入优先；留空时先用 `go list -m gioui.org/cmd@latest` 解析 gogio CLI 最新稳定 tag（走基座镜像的 GOPROXY），解析不到才回退 `latest`。
-3. 等 `golang:<go 版本>` 在 registry 出现，并读取它的 index digest。
-4. 两条原生 build pipeline 各构建并推送 `golang/gio:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`GIO_VERSION` 以 `--build-arg` 传入）。
-5. merge 把两个单架构 index 合并成多架构 `golang/gio:<go 版本>`。
-6. amd64 冒烟（见下）。
-7. 校验 OCI `version` 标签。
-8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 gio 的对应标签。
-9. 写 gio 元数据（含 `gio_version`）。
-
-nsgo 镜像（`.cnb/scripts/build-nsgo.sh` / `.github/scripts/build-nsgo.sh`）与 gio 同构：
-
-1. 解析同一个 `<go 版本>` 标签。
-2. 确定 `NSGO_VERSION`：输入优先；留空时先用 `go list -m github.com/nsgo-dev/nsgo@latest` 解析最新版本（走基座镜像的 GOPROXY；上游无 tag，得到的是伪版本），解析不到才回退 `latest`。
-3. 等 `golang:<go 版本>` 在 registry 出现，并读取它的 index digest。
-4. 两条原生 build pipeline 各构建并推送 `golang/nsgo:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`NSGO_VERSION` 以 `--build-arg` 传入）。
-5. merge 把两个单架构 index 合并成多架构 `golang/nsgo:<go 版本>`。
-6. amd64 冒烟（见下）。
-7. 校验 OCI `version` 标签。
-8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 nsgo 的对应标签。
-9. 写 nsgo 元数据（含 `nsgo_version`）。
-
-viva 镜像（`.cnb/scripts/build-viva.sh` / `.github/scripts/build-viva.sh`）与 gio 同构：
-
-1. 解析同一个 `<go 版本>` 标签。
-2. 确定 `VIVA_VERSION`：输入优先；留空时先用 `go list -m github.com/vivaui/viva@latest` 解析最新稳定 tag（走基座镜像的 GOPROXY），解析不到才回退 `latest`。
-3. 等 `golang:<go 版本>` 在 registry 出现，并读取它的 index digest（最多等 5 分钟）。
-4. 两条原生 build pipeline 各构建并推送 `golang/viva:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`VIVA_VERSION` 以 `--build-arg` 传入）。
-5. merge 把两个单架构 index 合并成多架构 `golang/viva:<go 版本>`。
-6. amd64 冒烟（见下）。
-7. 校验 OCI `version` 标签。
-8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升 viva 的对应标签。
-9. 写 viva 元数据（含 `viva_version`）。
+单个变体怎么解析版本、冒烟断言哪些库，见对应 README：fnpack 见 [../fnpack/README.md](../fnpack/README.md)，其余见 [../wails3/README.md](../wails3/README.md) / [../wails2/README.md](../wails2/README.md) / [../fyne/README.md](../fyne/README.md) / [../mygo/README.md](../mygo/README.md) / [../gio/README.md](../gio/README.md) / [../nsgo/README.md](../nsgo/README.md) / [../viva/README.md](../viva/README.md) / [../asuka/README.md](../asuka/README.md)。
 
 ### 冒烟断言
 
@@ -282,76 +210,6 @@ golang 镜像：
 - 运行时 git 放开（GitHub / CNB 两侧镜像，默认关）：容器带 `CI=true` + 平台变量（`GITHUB_ACTIONS=true` / `CNB=true`）+ 显式开关 `GIT_SHIM_SAFE_DIRECTORY=true` 时调用一次 `git` 后系统级 `safe.directory` 含 `*`；缺开关或都不带时不含（`git` 是指向包装脚本的 `/usr/local/bin/git`；第一次放开还会在 stderr 打一行 `git-shim: 已登记 safe.directory …`，可直接在日志里确认）
 - 以下工具的版本命令能实际执行（`--version` / `version` / `-v` 任一成功，防 latest 升级装进坏二进制）：`node npm pnpm upx nfpm goreleaser sqlc golangci-lint gojq shfmt gotestsum task gh cnb wixl edgeone wrangler esa-cli hugo`
 - `fnpack` **不存在**
-
-fnpack 镜像：
-
-- `go version` 与解析出的版本一致
-- `fnpack` 在 `PATH` 里且可执行
-- `go node pnpm sqlc golangci-lint` 仍然存在（证明继承成功）
-
-wails3 镜像：
-
-- `go version` 与解析出的版本一致
-- `go node pnpm sqlc golangci-lint zip unzip pkg-config` 都存在（证明继承成功，且打包/编译依赖齐全）
-- `pkg-config --exists gtk4` 与 `pkg-config --exists webkitgtk-6.0` 都成立
-- `wails3` 在 `PATH` 里，且 `go version -m` 读到的 `github.com/wailsapp/wails/v3` 模块版本等于本次目标版本（回退 `latest` 时只验证可执行）
-- `fnpack` **不存在**
-
-wails2 镜像：
-
-- `go version` 与解析出的版本一致
-- `go node pnpm sqlc golangci-lint zip unzip pkg-config` 都存在（证明继承成功）
-- `pkg-config --exists gtk+-3.0` 与 `pkg-config --exists webkit2gtk-4.1` 都成立
-- `wails` 在 `PATH` 里，且 `go version -m` 读到的 `github.com/wailsapp/wails/v2` 模块版本等于本次目标版本
-- `fnpack` **不存在**
-
-fyne 镜像：
-
-- `go version` 与解析出的版本一致
-- `go node pnpm sqlc golangci-lint zip unzip pkg-config` 都存在（证明继承成功，且编译/打包依赖齐全）
-- `pkg-config --exists` 对 `gl` / `x11` / `xrandr` / `xcursor` / `xinerama` / `xi` / `xxf86vm` / `wayland-client` / `xkbcommon` 全部成立
-- `fyne` 在 `PATH` 里，且 `go version -m` 读到的 `fyne.io/tools` 模块版本等于本次目标版本（回退 `latest` 时只验证可执行）
-- `fnpack` 与 `wails3` 都**不存在**（这是 golang + fyne，不是别的变体）
-
-mygo 镜像：
-
-- `go version` 与解析出的版本一致
-- `go node npm pnpm bun sqlc golangci-lint zip unzip pkg-config Xvfb` 都存在（证明继承成功，且编译/无头运行依赖齐全）
-- `pkg-config --exists` 对 `gtk+-3.0` / `webkit2gtk-4.1` / `gl` / `x11` / `xrandr` / `xcursor` / `xinerama` / `xi` / `xxf86vm` / `wayland-client` / `xkbcommon` 全部成立
-- `ldconfig -p` 能查到 `libgtk-3.so.0` / `libwebkit2gtk-4.1.so.0` / `libayatana-appindicator3.so.1` / `libglib-2.0.so.0`（运行期 `dlopen` 的库，编译期装了不等于运行期能加载）
-- `mygo` 在 `PATH` 里，且 `go version -m` 读到的 `github.com/egoist/mygo` 模块版本等于本次目标版本（回退 `latest` 时只验证可执行）
-- `mygo doctor` 能跑通，输出里能 grep 到 `gtk` 与 `webkit`
-- `bun --version` 等于本次目标版本（回退 `latest` 时只验证可执行）
-- `fnpack` / `wails3` / `wails` / `fyne` 都**不存在**（这是 golang + mygo，不是别的变体）
-
-gio 镜像：
-
-- `go version` 与解析出的版本一致
-- `go node npm pnpm sqlc golangci-lint gogio gcc pkg-config Xvfb` 都存在（证明继承成功，且 cgo 编译/无头运行依赖齐全）
-- `pkg-config --exists` 对 `egl` / `glesv2` / `wayland-client` / `wayland-cursor` / `wayland-egl` / `x11` / `x11-xcb` / `xkbcommon` / `xkbcommon-x11` / `xcursor` / `xfixes` / `xrandr` / `xinerama` / `xi` / `xxf86vm` / `libffi` / `vulkan` 全部成立
-- `ldconfig -p` 能查到 `libEGL.so.1` / `libGL.so.1` / `libvulkan.so.1` / `libwayland-client.so.0` / `libxkbcommon.so.0` / `libX11.so.6`
-- `gogio` 在 `PATH` 里，且 `go version -m "$(command -v gogio)"` 读到的 `gioui.org/cmd` 模块版本等于本次目标版本（回退 `latest` 时只验证可执行）；`gogio` **没有 `version` 子命令**，无参数运行会打 usage 到 stderr 且非零退出，脚本里必须 `|| true`
-- `fnpack` / `wails3` / `wails` / `fyne` / `mygo` / `bun` 都**不存在**（这是 golang + gio，不是别的变体）
-
-nsgo 镜像：
-
-- `go version` 与解析出的版本一致
-- `go node npm pnpm sqlc golangci-lint gcc pkg-config Xvfb gst-inspect-1.0 nsgo` 都存在（证明继承成功，且 GTK4/媒体/无头运行依赖齐全）
-- `pkg-config --exists` 对 `gtk4` / `webkitgtk-6.0` / `glib-2.0` / `gobject-2.0` / `gio-2.0` / `pango` / `pangocairo` / `cairo` / `cairo-gobject` / `fontconfig` / `gdk-pixbuf-2.0` / `gstreamer-1.0` / `gstreamer-app-1.0` / `gstreamer-video-1.0` 全部成立
-- `ldconfig -p` 能查到 `libgtk-4.so.1` / `libwebkitgtk-6.0.so.4` / `libgstreamer-1.0.so.0` / `libgstapp-1.0.so.0` / `libgstvideo-1.0.so.0` 等 13 个运行库（purego 运行期 `dlopen`，编译期装了不等于运行期能加载）
-- `gst-inspect-1.0 avdec_h264` 与 `gst-inspect-1.0 avdec_aac` 都能列出（H.264 / AAC 解码可用）
-- `nsgo` 在 `PATH` 里，且 `go version -m` 读到的 `github.com/nsgo-dev/nsgo` 模块版本等于本次目标版本（回退 `latest` 时只验证可执行）；`nsgo --help` 能打出输出
-- `fnpack` / `wails3` / `wails` / `fyne` / `mygo` / `bun` / `gogio` / `viva` 都**不存在**（这是 golang + nsgo，不是别的变体）
-
-viva 镜像：
-
-- `go version` 与解析出的版本一致
-- `go node npm pnpm sqlc golangci-lint gcc pkg-config Xvfb viva` 都存在（证明继承成功，且 XCB/无头运行依赖齐全）
-- `pkg-config --exists` 对 `xcb` / `xcb-randr` / `xcb-sync` / `xcb-cursor` / `x11` / `x11-xcb` / `xkbcommon` / `xkbcommon-x11` / `vulkan` / `fontconfig` / `glib-2.0` / `gobject-2.0` / `gio-2.0` / `pango` / `pangocairo` / `cairo` / `gdk-pixbuf-2.0` / `gtk+-3.0` / `webkit2gtk-4.1` 全部成立
-- `ldconfig -p` 能查到 `libxcb.so.1` / `libxcb-randr.so.0` / `libvulkan.so.1` / `libgtk-3.so.0` / `libwebkit2gtk-4.1.so.0` 等 21 个运行库（purego 运行期 `dlopen`）
-- `/usr/share/vulkan/icd.d` 下至少有一个 `*.json`（Vulkan 加载器能找到 ICD 驱动）
-- `viva` 在 `PATH` 里，且 `go version -m` 读到的 `github.com/vivaui/viva` 模块版本等于本次目标版本（回退 `latest` 时只验证可执行）；`viva --version` 能打出输出
-- `fnpack` / `wails3` / `wails` / `fyne` / `mygo` / `bun` / `gogio` / `nsgo` 都**不存在**（这是 golang + viva，不是别的变体）
 
 ### 缓存
 
@@ -376,21 +234,4 @@ CACHE=off source .cnb/scripts/build-golang.sh
 
 ## 手动触发
 
-| 平台   | 镜像   | 入口                                                      | 输入                                  |
-|--------|--------|-----------------------------------------------------------|---------------------------------------|
-| CNB    | golang | 仓库页面按钮「打包 Golang 镜像」                          | `version`：留空 / 1.27 / 1.27.3       |
-| CNB    | fnpack | 仓库页面按钮「打包 Golang + fnpack 镜像」                 | 同上                                  |
-| CNB    | fyne   | 仓库页面按钮「打包 Golang + fyne 镜像」                   | 同上 + `fyne_version`                 |
-| CNB    | mygo   | 仓库页面按钮「打包 Golang + mygo 镜像」                   | 同上 + `mygo_version` / `bun_version` |
-| CNB    | gio    | 仓库页面按钮「打包 Golang + gio 镜像」                    | 同上 + `gio_version`                  |
-| CNB    | nsgo   | 仓库页面按钮「打包 Golang + nsgo 镜像」                   | 同上 + `nsgo_version`                 |
-| CNB    | viva   | 仓库页面按钮「打包 Golang + viva 镜像」                   | 同上 + `viva_version`                 |
-| GitHub | golang | Actions → build-golang → Run workflow                     | 同上                                  |
-| GitHub | fnpack | Actions → build-fnpack → Run workflow（需基础镜像已存在） | 同上                                  |
-| GitHub | fyne   | Actions → build-fyne → Run workflow（需基础镜像已存在）   | 同上 + `fyne_version`                 |
-| GitHub | mygo   | Actions → build-mygo → Run workflow（需基础镜像已存在）   | 同上 + `mygo_version` / `bun_version` |
-| GitHub | gio    | Actions → build-gio → Run workflow（需基础镜像已存在）    | 同上 + `gio_version`                  |
-| GitHub | nsgo   | Actions → build-nsgo → Run workflow（需基础镜像已存在）   | 同上 + `nsgo_version`                 |
-| GitHub | viva   | Actions → build-viva → Run workflow（需基础镜像已存在）   | 同上 + `viva_version`                 |
-
-留空表示使用 Dockerfile 的默认值：`golang:1-trixie` 自动跟随最新稳定 Go。填 `1.27` 会跟随该 minor 的最新补丁，填 `1.27.3` 精确到补丁版本。标签里的版本始终是解析后的实际版本。
+按钮、事件名、权限与输入见 [../common/ci.md](../common/ci.md)（CNB 侧是 `.cnb/web_trigger.yml`，GitHub 侧是各 workflow 的 `workflow_dispatch`）。`version` 留空表示用 Dockerfile 的默认值：`golang:1-trixie` 自动跟随最新稳定 Go；填 `1.27` 跟随该 minor 的最新补丁；填 `1.27.3` 精确到补丁版本。标签里的版本始终是解析后的实际版本。

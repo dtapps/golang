@@ -4,7 +4,7 @@
 
 在 [Golang 构建环境镜像](../golang/README.md) 之上做两件事：装 GTK4 / WebKitGTK 6.0 开发包，再 `go install` 一份 `wails3` CLI。用于在 CI / 容器里编译 [Wails v3](https://github.com/wailsapp/wails) 桌面应用（Linux 侧 webview 走 GTK4 + WebKitGTK 6.0）。
 
-> **本目录的分工**：wails3 镜像 = 基座镜像 + GTK4/WebKitGTK + `wails3` 二进制，所以这里只收 wails3 专属的内容（版本策略、构建用法、元数据）。构建、CI、标签、镜像源、维护、排错等共用机制都在 [`docs/golang/`](../golang/index.md)，不在这里重复。文档与实现冲突时，以两份 `Dockerfile.wails3` 与两份 `build-wails3.sh` 为准。
+> **本目录的分工**：wails3 镜像 = 基座镜像 + GTK4/WebKitGTK + `wails3` 二进制，所以这里只收 wails3 专属的内容（版本策略、构建用法、冒烟断言）。地址与标签见 [../common/tags.md](../common/tags.md)，元数据见 [../common/metadata.md](../common/metadata.md)，CI 与镜像关系见 [../common/ci.md](../common/ci.md) / [../common/images.md](../common/images.md)。文档与实现冲突时，以两份 `Dockerfile.wails3` 与两份 `build-wails3.sh` 为准。
 
 ## 镜像里有什么
 
@@ -40,17 +40,6 @@ pkg-config --exists ayatana-appindicator3-0.1
 
 **解析到的版本会写进元数据 `wails3_version`，但不占标签**——标签里的版本是 Go 版本，与基座同名标签一一对应。
 
-## 地址与标签
-
-| 平台   | 地址                                  |
-|--------|---------------------------------------|
-| CNB    | `docker.cnb.cool/dtapp/golang/wails3` |
-| GitHub | `ghcr.io/dtapps/golang/wails3`        |
-
-标签与基座同一套契约：`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`。`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升，所以 wails3 的移动标签永远不会跑到基座前面。完整契约见 [../golang/images-and-tags.md](../golang/images-and-tags.md)。
-
-wails3 自身的版本**不占标签**（上游按周发版，标签数量会失控）：要复现某一份产物请用元数据里的 `wails3_digest`，要回到某个 wails3 版本请手动触发并填 `wails3_version`。
-
 ## 快速使用
 
 ```bash
@@ -73,85 +62,21 @@ docker pull ghcr.io/dtapps/golang/wails3@sha256:<wails3_digest>
 
 `wails3 dev` 需要真实显示环境（容器里要自己准备 X11/Wayland），这个镜像只保证**构建**可用。
 
-## 怎么构建
+## 地址与标签
 
-- CNB：`.cnb/workflows/build-wails3.yml`，每天 04:05 由该文件内的 crontab 定时触发（基座 00:05、fnpack 03:05 之后）；也可用「打包 Golang + wails3 镜像（多架构）」按钮手动触发，可填 `version` / `wails3_version`。
-- GitHub：`.github/workflows/build-wails3.yml`，每天 04:05 UTC 定时触发（基座 00:05 UTC、fnpack 03:05 UTC 之后）；手动触发同样可填 `version` / `wails3_version`。
+与基座同一套契约（`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`），`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升；完整契约见 [../common/tags.md](../common/tags.md)。wails3 自身的版本**不占标签**（上游按周发版，标签数量会失控）：要复现某一份产物用元数据里的 `wails3_digest`，要回到某个 wails3 版本请手动触发并填 `wails3_version`。
 
-两条 build pipeline（原生 amd64 / arm64）先等 `golang:<go 版本>` 就绪（等不到直接失败），再从它构建单架构；merge pipeline 合并多架构清单、跑冒烟、提升移动标签。冒烟断言：
+## 冒烟断言
+
+构建脚本先等 `golang:<go 版本>` 就绪（等不到直接失败），再从它构建单架构；merge pipeline 合并多架构清单、跑冒烟、提升移动标签。冒烟断言：
 
 - `go version` 与基座一致；`go` / `node` / `pnpm` / `sqlc` / `golangci-lint` / `zip` / `unzip` / `pkg-config` 都在
 - `pkg-config --exists gtk4` 与 `pkg-config --exists webkitgtk-6.0` 都成立
 - `wails3` 可执行，且 `go version -m <wails3 二进制>` 里的 `mod github.com/wailsapp/wails/v3` 版本等于本次目标版本（回退 `latest` 时只验证可执行；读模块信息比解析 `wails3 version` 的输出格式可靠）
 - 基座里不该出现的 `fnpack` 依旧不存在
 
-任何一步失败都会停在原地：`latest` / `<major.minor>` 不动。
+任何一步失败都会停在原地：`latest` / `<major.minor>` 不动。事件矩阵与调度见 [../common/ci.md](../common/ci.md)。
 
-## 元数据与徽章
+## 元数据
 
-CNB 侧写 `.cnb/annotation-wails3.json`，GitHub 侧写 `.github/annotation-wails3.json`（都不入库）。
-
-| 键                   | 含义                                                                  |
-|----------------------|-----------------------------------------------------------------------|
-| `wails3_image`       | wails3 镜像全名                                                       |
-| `wails3_digest`      | wails3 manifest list digest                                           |
-| `wails3_size`        | amd64 压缩体积                                                        |
-| `wails3_size_arm64`  | arm64 压缩体积                                                        |
-| `wails3_version`     | 本次安装的 wails3 CLI 版本（如 `v3.1.0`）                             |
-| `image_version`      | 解析出的 Go 版本（与 `<go 版本>` 标签一致）                           |
-| `golang_version`     | 同上                                                                  |
-| `wails3_base_image`  | 本次使用的基础镜像引用                                                |
-| `wails3_base_digest` | 基础镜像 digest                                                       |
-| `apt_versions`       | apt 装的系统包版本（`包=版本`，缺包标 `absent`；清单取自 Dockerfile） |
-| `built_at`           | 本次构建时间                                                          |
-| `source_date`        | 最后一次提交时间                                                      |
-| `revision`           | 提交 SHA                                                              |
-
-徽章全部从 CNB commit annotation 取值，地址模板：
-
-```text
-https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/{key}
-```
-
-本页顶部那排徽章对应的 key：
-
-| 徽章        | key                   | 说明                                 |
-|-------------|-----------------------|--------------------------------------|
-| wails3 版本 | `wails3_version`      | 如 `v3.1.0`；回退解析时显示 `latest` |
-| 镜像大小    | `wails3_size`         | amd64 压缩体积                       |
-| arm64 大小  | `wails3_size_arm64`   | arm64 压缩体积                       |
-| 镜像摘要    | `wails3_digest_short` | 前 12 位，只用于核对，不能用于 pull  |
-| 镜像版本    | `image_version`       | Go 版本，与 `<go 版本>` 标签一致     |
-
-直接贴到自己 README 里可用（把 `{key}` 换成上表的值）：
-
-```markdown
-![wails3 版本](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/wails3_version)
-![镜像大小](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/wails3_size)
-![镜像摘要](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/wails3_digest_short)
-```
-
-几个使用注意：
-
-- `commit/latest` 是「最新提交」这一维度，与镜像标签 `latest` 同名但无关。
-- `type: ADD` 对同一 commit 是覆盖语义：同名 key 只保留最后一次构建。要长期锁定某次产物，记下当时的 `wails3_digest` 并按 digest 拉取。
-- 徽章显示灰色 `unknown` 通常意味着：这次构建失败（`cnbcool/annotations` 那步没跑）、key 从未写入，或体积解析拿到了非镜像清单（日志里会有「体积解析失败」警告）。
-- GitHub 侧不写 commit 注解：同样的 JSON 写进 Step Summary，并上传 artifact `wails3-annotation`（保留 30 天）。CNB 与 GitHub 两侧核对以 artifact 为准。
-
-## 十个镜像的关系
-
-同一 `<go 版本>` 下：
-
-```text
-golang:1.27.3        = 基座 + 全部工具链
-golang/fnpack:1.27.3 = golang:1.27.3 + fnpack
-golang/wails3:1.27.3 = golang:1.27.3 + GTK4/WebKitGTK + wails3
-golang/wails2:1.27.3 = golang:1.27.3 + GTK3/WebKit2GTK 4.1 + wails
-golang/fyne:1.27.3   = golang:1.27.3 + OpenGL/X11/Wayland + fyne
-golang/mygo:1.27.3   = golang:1.27.3 + GTK3/WebKitGTK 4.1 + 无头运行库 + mygo + bun
-golang/gio:1.27.3    = golang:1.27.3 + EGL/GLES/X11/Wayland/Vulkan 开发包 + 无头运行库 + gogio
-golang/nsgo:1.27.3   = golang:1.27.3 + GTK4/WebKitGTK 6.0/GStreamer + 无头运行库 + nsgo
-golang/viva:1.27.3   = golang:1.27.3 + XCB/Vulkan + GTK3/WebKit2GTK 4.1 + 无头运行库 + viva
-```
-
-fnpack、wails3、wails2、fyne、mygo、gio、nsgo、viva 与 asuka 是九个**平级**的变体，互不包含：需要打包 `.fpk` 用 `fnpack`，需要编译 Wails v3 应用用 `wails3`，编译 Wails v2 应用用 `wails2`，编译 Fyne 桌面应用用 `fyne`，编译 MyGo 桌面应用用 `mygo`，用 cgo 编译 Gio 桌面应用用 `gio`，编译 nsgo 应用用 `nsgo`，编译 viva 应用用 `viva`；都要就在自己 Dockerfile 里 `FROM golang:latest` 再各装一个。
+CNB 侧写 `.cnb/annotation-wails3.json`，GitHub 侧写 `.github/annotation-wails3.json`（都不入库）。`wails3_*` 键的含义、徽章地址与 `unknown` 排查见 [../common/metadata.md](../common/metadata.md)。

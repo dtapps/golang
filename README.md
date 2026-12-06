@@ -168,16 +168,17 @@ FROM ghcr.io/dtapps/golang:latest
 ├── annotation-asuka.json           # asuka 镜像元数据（CI 生成，.gitignore 已排除）
 └── dependabot.yml                  # GitHub Actions 与 Docker 镜像依赖更新
 docs/
-├── golang/                         # 镜像层文档（README + 分册索引 + 分册，十个镜像合写）
+├── common/                         # 十个镜像共用的机制（镜像关系、标签、元数据、CI、镜像源、维护、排错）
+├── golang/                         # 基座镜像文档（速查 + 分册索引 + Dockerfile/构建/上手）
 ├── fnpack/                         # fnpack 专属文档（速查 + 索引 + 打包/Dockerfile/元数据徽章）
-├── wails3/                         # wails3 专属文档（速查 + 版本策略 + 元数据）
-├── wails2/                         # wails2 专属文档（速查 + 版本策略 + build tag + 元数据）
-├── fyne/                           # fyne 专属文档（速查 + 版本策略 + 元数据）
-├── mygo/                           # mygo 专属文档（速查 + 版本策略 + 元数据）
-├── gio/                            # gio 专属文档（速查 + 版本策略 + cgo 依赖 + 元数据）
-├── nsgo/                           # nsgo 专属文档（速查 + 版本策略 + GTK4/GStreamer 依赖 + 元数据）
-├── viva/                           # viva 专属文档（速查 + 版本策略 + XCB/Vulkan 依赖 + 元数据）
-├── asuka/                          # asuka 专属文档（速查 + 版本策略 + GTK4/libadwaita 依赖 + 元数据）
+├── wails3/                         # wails3 专属文档（速查 + 版本策略 + 用法 + 冒烟断言）
+├── wails2/                         # wails2 专属文档（速查 + 版本策略 + build tag + 用法 + 冒烟断言）
+├── fyne/                           # fyne 专属文档（速查 + 版本策略 + 用法 + 冒烟断言）
+├── mygo/                           # mygo 专属文档（速查 + 版本策略 + 用法 + 冒烟断言）
+├── gio/                            # gio 专属文档（速查 + 版本策略 + cgo 依赖 + 用法 + 冒烟断言）
+├── nsgo/                           # nsgo 专属文档（速查 + 版本策略 + GTK4/GStreamer 依赖 + 用法 + 冒烟断言）
+├── viva/                           # viva 专属文档（速查 + 版本策略 + XCB/Vulkan 依赖 + 用法 + 冒烟断言）
+├── asuka/                          # asuka 专属文档（速查 + 版本策略 + GTK4/libadwaita 依赖 + 用法 + 冒烟断言）
 ├── cache-implementation.md         # buildx 层缓存的实现与失效边界
 ├── cnb.md                          # CNB 平台层说明
 └── github.md                       # GitHub Actions / GHCR 平台说明
@@ -191,7 +192,7 @@ docs/
 | GitHub Actions | 直连 github.com / nodejs.org  | 默认 deb.debian.org | 默认 proxy.golang.org       | 官方 `registry.npmjs.org` |
 | CNB            | `https://files.m.daocloud.io` | 腾讯云              | `mirrors.cloud.tencent.com` | 腾讯云                    |
 
-GitHub 的 Dockerfile 直连官方源（Go / APT / npm / 下载源都不设镜像）；CNB 的 Dockerfile 有 `GITHUB_MIRROR` / `NODE_MIRROR` 开关，由构建脚本传入 DaoCloud 镜像，并把 APT、Go module、npm 换成腾讯云。细节见 [docs/golang/mirrors.md](docs/golang/mirrors.md)。
+GitHub 的 Dockerfile 直连官方源（Go / APT / npm / 下载源都不设镜像）；CNB 的 Dockerfile 有 `GITHUB_MIRROR` / `NODE_MIRROR` 开关，由构建脚本传入 DaoCloud 镜像，并把 APT、Go module、npm 换成腾讯云。细节见 [docs/common/mirrors.md](docs/common/mirrors.md)。
 
 ## 约定
 

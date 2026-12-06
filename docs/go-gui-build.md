@@ -1,6 +1,6 @@
 # go-gui-build：在 GitHub Actions 里构建 GUI 应用
 
-> [`action.yml`](../action.yml)（仓库根目录）的使用文档： 一个 composite action，Linux runner 上复用本仓库的 GUI 变体镜像（`docker run`）， macOS / Windows 上走原生 runner（检查 Go + 安装 CLI），把 Go GUI 应用的构建与打包 编排成一条流水线，产物上传为 artifact。本页只讲怎么用：输入契约、命令解析、十个 framework 各自的完整示例，以及一份可直接抄的三平台 workflow。 镜像里装了什么见 [golang/dockerfile.md](golang/dockerfile.md)， 标签与 digest 见 [golang/images-and-tags.md](golang/images-and-tags.md)。
+> [`action.yml`](../action.yml)（仓库根目录）的使用文档： 一个 composite action，Linux runner 上复用本仓库的 GUI 变体镜像（`docker run`）， macOS / Windows 上走原生 runner（检查 Go + 安装 CLI），把 Go GUI 应用的构建与打包 编排成一条流水线，产物上传为 artifact。本页只讲怎么用：输入契约、命令解析、十个 framework 各自的完整示例，以及一份可直接抄的三平台 workflow。 镜像里装了什么见 [golang/dockerfile.md](golang/dockerfile.md)， 标签与 digest 见 [common/tags.md](common/tags.md)。
 
 ## 为什么有它
 
@@ -24,7 +24,7 @@
 
 ## 快速开始：第三方应用仓库怎么用
 
-这是给「别人」用的：action 在本仓库**根目录**（`action.yml`），你的应用仓库 **一行 `uses:` 直接引用**，不需要拷贝任何文件。引用名就是标准短名 `owner/repo@ref`（和 `actions/checkout@v4` 同一种形态）。本仓库是 Public， 任何人可引用。十个 framework 的可直接抄的示例文件在 [`.github/examples/go-gui-build/`](../../.github/examples/go-gui-build/)。
+这是给「别人」用的：action 在本仓库**根目录**（`action.yml`），你的应用仓库 **一行 `uses:` 直接引用**，不需要拷贝任何文件。引用名就是标准短名 `owner/repo@ref`（和 `actions/checkout@v4` 同一种形态）。本仓库是 Public， 任何人可引用。十个 framework 的可直接抄的示例文件在 [`.github/examples/go-gui-build/`](../.github/examples/go-gui-build/)。
 
 在**你的应用仓库**的 workflow 里：
 
@@ -169,7 +169,7 @@ action 第一步按 framework 生成三组命令，**Linux 与原生分支共用
 - 镜像：`ghcr.io/dtapps/golang`（根镜像，不带变体后缀）；setup-only 不拉镜像
 - setup-only：只装 Go，后续自己 `go build`
 - 构建模式：默认 `go build ./...` 不落盘，要用 `-o` 指定产物再配 `bin-dir` 上传
-- 完整示例：[golang.yml](../../.github/examples/go-gui-build/golang.yml)
+- 完整示例：[golang.yml](../.github/examples/go-gui-build/golang.yml)
 
 ```yaml
 - name: 准备环境
@@ -188,7 +188,7 @@ action 第一步按 framework 生成三组命令，**Linux 与原生分支共用
 - 构建模式：Linux 镜像里编译 + `fnpack build` 打包，产物在 `dist/`
 - `.fpk` 由 `fnpack build` 读项目里的打包清单产出（清单格式以 fnpack 官方文档为准）， 惯例和二进制一起放 `dist/`（见 [fnpack/getting-started.md](fnpack/getting-started.md)）
 - Windows 上二进制保存为 `fnpack.exe`（官方 URL 没有 `.exe` 后缀）
-- 完整示例：[fnpack.yml](../../.github/examples/go-gui-build/fnpack.yml)
+- 完整示例：[fnpack.yml](../.github/examples/go-gui-build/fnpack.yml)
 
 ```yaml
 - name: 准备环境
@@ -209,7 +209,7 @@ action 第一步按 framework 生成三组命令，**Linux 与原生分支共用
 - 构建走 Taskfile，官方两个入口：`wails3 task <name>`（CLI 内嵌 runner）或裸 `task <name>`。Linux 镜像已自带 go-task；macOS / Windows 想用裸入口就传 `tools: task`（任何 framework 都适用，版本由 `TASK_CLI_PIN` 控制）
 - 后续自己 `wails3 build` / `wails3 package`，或 `task build` / `task dev` 等 Taskfile 任务
 - 构建模式：默认命令同上，产物在 `build/bin`，tag 时 `package=true`
-- 完整示例：[wails3.yml](../../.github/examples/go-gui-build/wails3.yml)
+- 完整示例：[wails3.yml](../.github/examples/go-gui-build/wails3.yml)
 
 ```yaml
 - name: 准备环境
@@ -228,7 +228,7 @@ action 第一步按 framework 生成三组命令，**Linux 与原生分支共用
 - 镜像：`ghcr.io/dtapps/golang/wails2`（GTK3 / WebKit2GTK 4.1 + `wails` CLI）
 - setup-only：装 `wails`（pin `WAILS2_CLI_PIN`），后续自己 `wails build` / `wails package`
 - 走 GTK3 旧路径时 `-tags webkit2_41` 必须显式写进命令（wails 会转成 EXTRA_TAGS 传给底层 Taskfile；action 不猜 tag）
-- 完整示例：[wails2.yml](../../.github/examples/go-gui-build/wails2.yml)
+- 完整示例：[wails2.yml](../.github/examples/go-gui-build/wails2.yml)
 
 ```yaml
 - name: 准备环境
@@ -247,7 +247,7 @@ action 第一步按 framework 生成三组命令，**Linux 与原生分支共用
 - 镜像：`ghcr.io/dtapps/golang/fyne`（OpenGL / X11 / Wayland + `fyne` CLI）
 - setup-only：装 `fyne`（pin `FYNE_CLI_PIN`），后续自己 `go build` / `fyne package`
 - 构建模式：默认 `go build ./...`（不落盘）+ `fyne package`；`fyne package` 的产物 （`.tar.xz` / `.app` / `.exe`）落在 working-directory 根，要进 artifact 就在 `package-command` 里指定输出
-- 完整示例：[fyne.yml](../../.github/examples/go-gui-build/fyne.yml)
+- 完整示例：[fyne.yml](../.github/examples/go-gui-build/fyne.yml)
 
 ```yaml
 - name: 准备环境
@@ -267,7 +267,7 @@ action 第一步按 framework 生成三组命令，**Linux 与原生分支共用
 - setup-only：装 Go（gio 没有需要安装的 CLI），后续自己 `go build`
 - Linux 桌面程序就是普通 `go build` + cgo；`gogio` 是打包工具，**没有 linux 目标**， 跨平台打包要额外 SDK（不在镜像范围内）
 - 构建模式：默认 `go build ./...` 不落盘 → 用 `-o`
-- 完整示例：[gio.yml](../../.github/examples/go-gui-build/gio.yml)
+- 完整示例：[gio.yml](../.github/examples/go-gui-build/gio.yml)
 
 ```yaml
 - name: 准备环境
@@ -284,7 +284,7 @@ action 第一步按 framework 生成三组命令，**Linux 与原生分支共用
 - 镜像：`ghcr.io/dtapps/golang/mygo`（GTK3 / WebKitGTK 4.1 + `mygo` CLI + `bun`）
 - setup-only：装 `mygo`（pin `MYGO_CLI_PIN`），后续自己 `mygo build`
 - 构建模式：默认 `go build ./...` 只做编译检查，真正构建用 `build-command: mygo build`； 产物目录以 mygo 项目约定为准，用 `bin-dir` 对准
-- 完整示例：[mygo.yml](../../.github/examples/go-gui-build/mygo.yml)
+- 完整示例：[mygo.yml](../.github/examples/go-gui-build/mygo.yml)
 
 ```yaml
 - name: 准备环境
@@ -300,7 +300,7 @@ action 第一步按 framework 生成三组命令，**Linux 与原生分支共用
 
 - Linux 在 `golang/nsgo` 镜像里构建（GTK4 / WebKitGTK 6.0 / GStreamer 运行库齐全），macOS / Windows 原生分支由 action 装 CLI；
 - Linux 后端纯 Go、运行期 `dlopen`，编译应用不需要 build tag；上游无 tag，`@latest` 解析为伪版本，要复现请钉伪版本；
-- 完整示例：[nsgo.yml](../../.github/examples/go-gui-build/nsgo.yml)
+- 完整示例：[nsgo.yml](../.github/examples/go-gui-build/nsgo.yml)
 
 ```yaml
 - name: 准备环境
@@ -316,7 +316,7 @@ action 第一步按 framework 生成三组命令，**Linux 与原生分支共用
 
 - Linux 在 `golang/viva` 镜像里构建（XCB / Vulkan 与可选 GTK3 / WebKit2GTK 4.1 壳层），macOS / Windows 原生分支由 action 装 CLI；
 - 默认 purego 后端不需要 cgo；需要 WebView / GTK3 原生控件时在 `build-command` 里加 `-tags vivagtk`；
-- `viva --version` 可打印版本；完整示例：[viva.yml](../../.github/examples/go-gui-build/viva.yml)
+- `viva --version` 可打印版本；完整示例：[viva.yml](../.github/examples/go-gui-build/viva.yml)
 
 ```yaml
 - name: 准备环境
@@ -333,7 +333,7 @@ action 第一步按 framework 生成三组命令，**Linux 与原生分支共用
 - Linux 在 `golang/asuka` 镜像里构建（已备 GTK4 / libadwaita 开发包与无头运行库），macOS / Windows 原生分支由 action 装 CLI 后构建；
 - 默认 `build` 按 runner 自动选 `--platform linux|mac|windows`（注意 macOS 写 `mac` 不是 `darwin`），要交叉编译其它目标请用 `build-command` 覆盖；
 - asuka 没有 `version` 子命令，`Print CLI versions` 步骤会提示用 `go version -m` 读取版本；
-- 完整示例：[asuka.yml](../../.github/examples/go-gui-build/asuka.yml)
+- 完整示例：[asuka.yml](../.github/examples/go-gui-build/asuka.yml)
 
 ```yaml
 - name: 准备环境
@@ -416,24 +416,24 @@ steps:
 | `golang`  | `ghcr.io/dtapps/golang`（根镜像）   |
 | 其余九个  | `ghcr.io/dtapps/golang/<framework>` |
 
-`image-tag` 传标签（如 `1.27.3`）时拼 `:tag`；也可以直接传 digest。 `latest` / `<major.minor>` 这类可变标签会随标签提升漂移，要严格复现时再用 digest； 标签契约见 [golang/images-and-tags.md](golang/images-and-tags.md)。
+`image-tag` 传标签（如 `1.27.3`）时拼 `:tag`；也可以直接传 digest。 `latest` / `<major.minor>` 这类可变标签会随标签提升漂移，要严格复现时再用 digest； 标签契约见 [common/tags.md](common/tags.md)。
 
 ## 示例 workflow 文件
 
-十个 framework 各有一份完整、可直接抄的 workflow，放在 [`.github/examples/go-gui-build/`](../../.github/examples/go-gui-build/)（文件名 = framework）：
+十个 framework 各有一份完整、可直接抄的 workflow，放在 [`.github/examples/go-gui-build/`](../.github/examples/go-gui-build/)（文件名 = framework）：
 
-| 示例文件                                                     | framework | 模式       | 后续步骤                          |
-|--------------------------------------------------------------|-----------|------------|-----------------------------------|
-| [golang.yml](../../.github/examples/go-gui-build/golang.yml) | `golang`  | setup-only | `go build -o bin/app ./cmd/app`   |
-| [fnpack.yml](../../.github/examples/go-gui-build/fnpack.yml) | `fnpack`  | setup-only | `go build …` + `fnpack build`     |
-| [wails3.yml](../../.github/examples/go-gui-build/wails3.yml) | `wails3`  | setup-only | `wails3 build` / `wails3 package` |
-| [wails2.yml](../../.github/examples/go-gui-build/wails2.yml) | `wails2`  | setup-only | `wails build` / `wails package`   |
-| [fyne.yml](../../.github/examples/go-gui-build/fyne.yml)     | `fyne`    | setup-only | `go build …` / `fyne package`     |
-| [gio.yml](../../.github/examples/go-gui-build/gio.yml)       | `gio`     | setup-only | `go build -o bin/app .`           |
-| [mygo.yml](../../.github/examples/go-gui-build/mygo.yml)     | `mygo`    | setup-only | `mygo build`                      |
-| [nsgo.yml](../../.github/examples/go-gui-build/nsgo.yml)     | `nsgo`    | setup-only | `go build -o bin/app .`           |
-| [viva.yml](../../.github/examples/go-gui-build/viva.yml)     | `viva`    | setup-only | `go build -o bin/app .`           |
-| [asuka.yml](../../.github/examples/go-gui-build/asuka.yml)   | `asuka`   | setup-only | `asuka build --platform …`        |
+| 示例文件                                                  | framework | 模式       | 后续步骤                          |
+|-----------------------------------------------------------|-----------|------------|-----------------------------------|
+| [golang.yml](../.github/examples/go-gui-build/golang.yml) | `golang`  | setup-only | `go build -o bin/app ./cmd/app`   |
+| [fnpack.yml](../.github/examples/go-gui-build/fnpack.yml) | `fnpack`  | setup-only | `go build …` + `fnpack build`     |
+| [wails3.yml](../.github/examples/go-gui-build/wails3.yml) | `wails3`  | setup-only | `wails3 build` / `wails3 package` |
+| [wails2.yml](../.github/examples/go-gui-build/wails2.yml) | `wails2`  | setup-only | `wails build` / `wails package`   |
+| [fyne.yml](../.github/examples/go-gui-build/fyne.yml)     | `fyne`    | setup-only | `go build …` / `fyne package`     |
+| [gio.yml](../.github/examples/go-gui-build/gio.yml)       | `gio`     | setup-only | `go build -o bin/app .`           |
+| [mygo.yml](../.github/examples/go-gui-build/mygo.yml)     | `mygo`    | setup-only | `mygo build`                      |
+| [nsgo.yml](../.github/examples/go-gui-build/nsgo.yml)     | `nsgo`    | setup-only | `go build -o bin/app .`           |
+| [viva.yml](../.github/examples/go-gui-build/viva.yml)     | `viva`    | setup-only | `go build -o bin/app .`           |
+| [asuka.yml](../.github/examples/go-gui-build/asuka.yml)   | `asuka`   | setup-only | `asuka build --platform …`        |
 
 每个文件的公共结构：
 
@@ -460,5 +460,5 @@ steps:
 - 示例 workflow：`.github/examples/go-gui-build/{golang,fnpack,wails3,wails2,fyne,gio,mygo,nsgo,viva,asuka}.yml`
 - 通用工具安装器：`scripts/install-tool.sh`（`tools: task` 等；内置工具表，二进制优先 + `go install` 兜底，新增工具在表里加一段）
 - NSIS 安装脚本：`scripts/install-nsis.ps1`（`tools: nsis`，仅 Windows）
-- 镜像内容与标签：`.github/docker/Dockerfile.*`、`.github/scripts/build-*.sh`（见 [golang/images-and-tags.md](golang/images-and-tags.md)）
+- 镜像内容与标签：`.github/docker/Dockerfile.*`、`.github/scripts/build-*.sh`（见 [common/tags.md](common/tags.md)）
 - 文档与脚本冲突时，以脚本和 Dockerfile 为准，并回头修文档（见 [文档索引](README.md)）。

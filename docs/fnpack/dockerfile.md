@@ -50,7 +50,7 @@ RUN set -eux; \
 | 手动覆盖 | 手动触发时传 `version`            | 手动触发时传 `fnpack_version`    |
 | 原因     | 上游有可查询的版本渠道            | 下载地址不支持 latest 语义       |
 
-脚本先用 `read_arg` 从 `Dockerfile.fnpack` 读出 `FNPACK_VERSION` 作为默认值：定时任务、以及手动触发时留空的 `fnpack_version`，都用这个值（当前 `1.3.4`，暂作为最新版本）。手动填了 `fnpack_version`（如 `1.3.4`）就直接覆盖，原样传给 `--build-arg`，不经转换。升级默认版本仍要改两份 Dockerfile，流程见 [../golang/maintenance.md](../golang/maintenance.md) 的「升级 fnpack」：先 `curl -sI` 确认对应产物存在。
+脚本先用 `read_arg` 从 `Dockerfile.fnpack` 读出 `FNPACK_VERSION` 作为默认值：定时任务、以及手动触发时留空的 `fnpack_version`，都用这个值（当前 `1.3.4`，暂作为最新版本）。手动填了 `fnpack_version`（如 `1.3.4`）就直接覆盖，原样传给 `--build-arg`，不经转换。升级默认版本仍要改两份 Dockerfile，流程见 [../common/maintenance.md](../common/maintenance.md#升级-fnpack) 的「升级 fnpack」：先 `curl -sI` 确认对应产物存在。
 
 ## OCI 标签
 

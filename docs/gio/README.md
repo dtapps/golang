@@ -6,7 +6,7 @@
 
 > **变体叫 gio，CLI 叫 `gogio`，别去找 `gio` 二进制**：镜像里只有 `/go/bin/gogio`（模块 `gioui.org/cmd`），没有叫 `gio` 的命令。`gogio` 是**打包**工具，`-target` 支持 `android` / `ios` / `tvos` / `js` / `windows` / `macos`，**没有 linux 目标**，也**没有 `version` 子命令**（无参数运行只打印 usage 到 stderr 并非零退出）。Linux 桌面程序就是普通 `go build` + cgo，不需要 `gogio`。所以这个镜像的价值不在 `gogio` 这个二进制，而在 **cgo 依赖齐全**——Dockerfile 第 1 层把 EGL/GLES、X11、Wayland、Vulkan 开发包装齐，并用 `pkg-config --exists` 逐个断言 `.pc` 存在，缺一个就构建失败。
 
-> **本目录的分工**：gio 镜像 = 基座镜像 + EGL/GLES、X11、Wayland、Vulkan 开发包与无头运行库 + `gogio` CLI，所以这里只收 gio 专属的内容（版本策略、构建用法、元数据）。构建、CI、标签、镜像源、维护、排错等共用机制都在 [`docs/golang/`](../golang/index.md)，不在这里重复。文档与实现冲突时，以两份 `Dockerfile.gio` 与两份 `build-gio.sh` 为准。
+> **本目录的分工**：gio 镜像 = 基座镜像 + EGL/GLES、X11、Wayland、Vulkan 开发包与无头运行库 + `gogio` CLI，所以这里只收 gio 专属的内容（版本策略、构建用法、冒烟断言）。地址与标签见 [../common/tags.md](../common/tags.md)，元数据见 [../common/metadata.md](../common/metadata.md)，CI 与镜像关系见 [../common/ci.md](../common/ci.md) / [../common/images.md](../common/images.md)。文档与实现冲突时，以两份 `Dockerfile.gio` 与两份 `build-gio.sh` 为准。
 
 ## 镜像里有什么
 
@@ -81,17 +81,6 @@ ldconfig -p | grep -q 'libX11\.so\.6'
 - **`gioui.org/cmd` 与 `gioui.org` 是两个模块，版本各自演进**。库到了 `v0.10.3` 时 `cmd` 不一定也是 `v0.10.3`，两个 tag 没有同步保证。本镜像只装 `cmd`（`gogio`），库 `gioui.org` 由使用者在自己的项目里 `go get`，装 `gogio` 时模块路径写 `gioui.org/cmd/gogio`，别写成 `gioui.org/gogio`。
 - **`gogio` 没有 `version` 子命令，也没有 linux 目标**。想确认版本只能读二进制里的模块信息（`go version -m "$(command -v gogio)"`，找 `mod gioui.org/cmd` 那一行）；想编译 Linux 桌面程序直接 `go build`，不要去找 `gogio -target=linux`（不存在这个目标）。用 `gogio` 打 android / ios / tvos / js / windows / macos 包需要对应的外部 SDK（`ANDROID_HOME` + NDK + `JAVA_HOME`、Xcode 的 `xcrun` 等），本镜像不带这些，那也不在镜像范围内。
 
-## 地址与标签
-
-| 平台   | 地址                               |
-|--------|------------------------------------|
-| CNB    | `docker.cnb.cool/dtapp/golang/gio` |
-| GitHub | `ghcr.io/dtapps/golang/gio`        |
-
-标签与基座同一套契约：`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`。`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升，所以 gio 的移动标签永远不会跑到基座前面。完整契约见 [../golang/images-and-tags.md](../golang/images-and-tags.md)。
-
-gio 的 `gogio` 版本**不占标签**：要复现某一份产物请用元数据里的 `gio_digest`，要回到某个版本请手动触发并填 `gio_version`。
-
 ## 快速使用
 
 ```bash
@@ -125,12 +114,13 @@ docker pull ghcr.io/dtapps/golang/gio@sha256:<gio_digest>
 
 GUI 需要显示环境：容器里没有显示器时用镜像自带的 `Xvfb`（`xvfb-run -a <程序>`）或自己挂 X11 / Wayland socket。跨平台打包（Android / iOS / tvOS / JS / Windows / macOS）不在本镜像范围内——`gogio` 能调用，但要另配对应 SDK。
 
-## 怎么构建
+## 地址与标签
 
-- CNB：`.cnb/workflows/build-gio.yml`，每天 08:05 由该文件内的 crontab 定时触发（基座 00:05、fnpack 03:05、wails3 04:05、fyne 06:05、mygo 07:05 之后，给基座留了八小时）；也可用「打包 Golang + gio 镜像（多架构）」按钮手动触发，可填 `version` / `gio_version`。
-- GitHub：`.github/workflows/build-gio.yml`，每天 08:05 UTC 定时触发（基座 00:05 UTC、fnpack 03:05 UTC、wails3 04:05 UTC、fyne 06:05 UTC、mygo 07:05 UTC 之后）；手动触发同样可填 `version` / `gio_version`。
+与基座同一套契约（`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`），`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升；完整契约见 [../common/tags.md](../common/tags.md)。gio 的 `gogio` 版本**不占标签**：要复现某一份产物用元数据里的 `gio_digest`，要回到某个版本请手动触发并填 `gio_version`。
 
-脚本先等 `golang:<go 版本>` 就绪（最多 20 × 15 秒，等不到直接失败），再从它构建单架构；merge pipeline 合并多架构清单、跑冒烟、提升移动标签。冒烟断言：
+## 冒烟断言
+
+构建脚本先等 `golang:<go 版本>` 就绪（最多 20 × 15 秒，等不到直接失败），再从它构建单架构；merge pipeline 合并多架构清单、跑冒烟、提升移动标签。冒烟断言：
 
 - `go version` 与基座一致；`go` / `node` / `npm` / `pnpm` / `sqlc` / `golangci-lint` / `zip` / `unzip` / `pkg-config` / `gcc` / `Xvfb` / `gogio` 都在
 - 上面那 17 个 `.pc` 逐个 `pkg-config --exists` 都成立
@@ -138,75 +128,8 @@ GUI 需要显示环境：容器里没有显示器时用镜像自带的 `Xvfb`（
 - `gogio` 可执行，且 `go version -m <gogio 二进制>` 里的 `gioui.org/cmd` 模块版本等于本次目标版本（回退 `latest` 时只验证可执行）；无参数运行能打出 usage（判据是「有输出」而不是「退出码为 0」）
 - 基座里不该出现的 `fnpack` / `wails3` / `wails` / `fyne` / `mygo` / `bun` 依旧不存在
 
-任何一步失败都会停在原地：`latest` / `<major.minor>` 不动。
+任何一步失败都会停在原地：`latest` / `<major.minor>` 不动。事件矩阵与调度见 [../common/ci.md](../common/ci.md)。
 
-## 元数据与徽章
+## 元数据
 
-CNB 侧写 `.cnb/annotation-gio.json`，GitHub 侧写 `.github/annotation-gio.json`（都不入库）。
-
-| 键                 | 含义                                                                  |
-|--------------------|-----------------------------------------------------------------------|
-| `gio_image`        | gio 镜像全名                                                          |
-| `gio_digest`       | gio manifest list digest                                              |
-| `gio_digest_short` | 前 12 位 digest（只用于核对）                                         |
-| `gio_size`         | amd64 压缩体积                                                        |
-| `gio_size_arm64`   | arm64 压缩体积                                                        |
-| `gio_version`      | 本次安装的 gogio CLI 版本（模块 `gioui.org/cmd`，如 `v0.10.3`）       |
-| `image_version`    | 解析出的 Go 版本（与 `<go 版本>` 标签一致）                           |
-| `golang_version`   | 同上                                                                  |
-| `gio_base_image`   | 本次使用的基础镜像引用                                                |
-| `gio_base_digest`  | 基础镜像 digest                                                       |
-| `apt_versions`     | apt 装的系统包版本（`包=版本`，缺包标 `absent`；清单取自 Dockerfile） |
-| `built_at`         | 本次构建时间                                                          |
-| `source_date`      | 最后一次提交时间                                                      |
-
-徽章全部从 CNB commit annotation 取值，地址模板：
-
-```text
-https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/{key}
-```
-
-本页顶部那排徽章对应的 key：
-
-| 徽章       | key                | 说明                                  |
-|------------|--------------------|---------------------------------------|
-| gogio 版本 | `gio_version`      | 如 `v0.10.3`；回退解析时显示 `latest` |
-| 镜像大小   | `gio_size`         | amd64 压缩体积                        |
-| arm64 大小 | `gio_size_arm64`   | arm64 压缩体积                        |
-| 镜像摘要   | `gio_digest_short` | 前 12 位，只用于核对，不能用于 pull   |
-| 镜像版本   | `image_version`    | Go 版本，与 `<go 版本>` 标签一致      |
-
-直接贴到自己 README 里可用（把 `{key}` 换成上表的值）：
-
-```markdown
-![gogio 版本](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/gio_version)
-![镜像大小](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/gio_size)
-![镜像摘要](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/gio_digest_short)
-```
-
-几个使用注意：
-
-- `commit/latest` 是「最新提交」这一维度，与镜像标签 `latest` 同名但无关。
-- `type: ADD` 对同一 commit 是覆盖语义：同名 key 只保留最后一次构建。要长期锁定某次产物，记下当时的 `gio_digest` 并按 digest 拉取。
-- 徽章显示灰色 `unknown` 通常意味着：这次构建失败（`cnbcool/annotations` 那步没跑）、key 从未写入，或体积解析拿到了非镜像清单（日志里会有「体积解析失败」警告）。
-- GitHub 侧不写 commit 注解：同样的 JSON 写进 Step Summary，并上传 artifact `gio-annotation`（保留 30 天）。CNB 与 GitHub 两侧核对以 artifact 为准。
-
-## 十个镜像的关系
-
-同一 `<go 版本>` 下：
-
-```text
-golang:1.27.3        = 基座 + 全部工具链
-golang/fnpack:1.27.3 = golang:1.27.3 + fnpack
-golang/wails3:1.27.3 = golang:1.27.3 + GTK4/WebKitGTK + wails3
-golang/wails2:1.27.3 = golang:1.27.3 + GTK3/WebKit2GTK 4.1 + wails
-golang/fyne:1.27.3   = golang:1.27.3 + OpenGL/X11/Wayland + fyne
-golang/mygo:1.27.3   = golang:1.27.3 + GTK3/WebKitGTK 4.1 + 无头运行库 + mygo + bun
-golang/gio:1.27.3    = golang:1.27.3 + EGL/GLES/X11/Wayland/Vulkan 开发包 + 无头运行库 + gogio
-golang/nsgo:1.27.3   = golang:1.27.3 + GTK4/WebKitGTK 6.0/GStreamer + 无头运行库 + nsgo
-golang/viva:1.27.3   = golang:1.27.3 + XCB/Vulkan + GTK3/WebKit2GTK 4.1 + 无头运行库 + viva
-```
-
-fnpack、wails3、wails2、fyne、mygo、gio、nsgo、viva 与 asuka 是九个**平级**的变体，互不包含：需要打包 `.fpk` 用 `fnpack`，编译 Wails v3 应用用 `wails3`，编译 Wails v2 应用用 `wails2`，编译 Fyne 应用用 `fyne`，编译 MyGo 应用用 `mygo`，用 cgo 编译 Gio 应用用 `gio`，编译 nsgo 应用用 `nsgo`，编译 viva 应用用 `viva`；都要就在自己 Dockerfile 里 `FROM golang:latest` 再各装一个。
-
-注意 gio 与 fyne 都是「自绘 + OpenGL/EGL」路线，但依赖集合**不同**：fyne 装的是 `libgl1-mesa-dev` + `xorg-dev` 元包（`x11`、`xrandr`、`xcursor`、`xinerama`、`xi`、`xxf86vm` 等由它带进来）+ `libwayland-dev` + `libxkbcommon-dev`；gio 是按 gioui.org 源码里的 cgo 指令逐条列出的精确清单，比 fyne 多 EGL/GLES（`libegl1-mesa-dev` / `libgles2-mesa-dev`）、`libxkbcommon-x11-dev`、`libffi-dev`、`libvulkan-dev`，外加整套无头运行库（Xvfb / xauth / dbus-x11 / mesa DRI 驱动 / 字体），并且多一个 `gogio` 打包工具。所以不能用 fyne 镜像替代 gio 镜像。
+CNB 侧写 `.cnb/annotation-gio.json`，GitHub 侧写 `.github/annotation-gio.json`（都不入库）。`gio_*` 键的含义、徽章地址与 `unknown` 排查见 [../common/metadata.md](../common/metadata.md)。

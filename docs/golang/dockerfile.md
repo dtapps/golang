@@ -49,7 +49,7 @@ if [ -n "${NODE_MIRROR}" ]; then NODE_BASE="${NODE_MIRROR%/}/nodejs.org/dist"; e
 
 ### 安装顺序
 
-1. **环境变量**：Go 侧 CNB 的 `GOPROXY` 为 `https://mirrors.cloud.tencent.com/go/|https://goproxy.cn|https://goproxy.io|direct`（`|` 分隔，5xx / 超时也会回退下一源，完整说明见 [mirrors.md](mirrors.md)）、GitHub 不设置（用默认代理）；`GOPATH=/go`，`PATH` 加入 `/go/bin`。另有 `TZ=Asia/Shanghai`、`LANG=C.UTF-8`、`LC_ALL=C.UTF-8`：容器内统一北京时间与 UTF-8，构建日志、`go build` 产物里的时间戳才对得上。CNB CLI 另设 `CNB_API_ENDPOINT=https://api.cnb.cool`（公有云端点，私有化部署在运行时覆盖；镜像里不放任何凭证）。
+1. **环境变量**：Go 侧 CNB 的 `GOPROXY` 为 `https://mirrors.cloud.tencent.com/go/|https://goproxy.cn|https://goproxy.io|direct`（`|` 分隔，5xx / 超时也会回退下一源，完整说明见 [../common/mirrors.md](../common/mirrors.md)）、GitHub 不设置（用默认代理）；`GOPATH=/go`，`PATH` 加入 `/go/bin`。另有 `TZ=Asia/Shanghai`、`LANG=C.UTF-8`、`LC_ALL=C.UTF-8`：容器内统一北京时间与 UTF-8，构建日志、`go build` 产物里的时间戳才对得上。CNB CLI 另设 `CNB_API_ENDPOINT=https://api.cnb.cool`（公有云端点，私有化部署在运行时覆盖；镜像里不放任何凭证）。
 2. **基础包**：wget、xz-utils（`tar -Jf` 解压 UPX / Node 的 `.tar.xz`）、zstd（`tar --zstd` 处理 `.tar.zst`，当前无调用，先预留）、ca-certificates、curl、gnupg、git、make、build-essential / libc6-dev（显式钉住 gcc / g++ / make / libc6-dev 这套 cgo 工具链，不依赖上游 golang 镜像的内部实现；libc6-dev 与元包重复，显式声明、apt 幂等）、jq（jq 同时用于版本解析）、zip、unzip、pkg-config（打包/解压/cgo）、dpkg-dev（`dpkg-buildpackage` / `dpkg-architecture` 等从源码构建 `.deb` 的工具，nfpm 不需要，先预留）、fakeroot / desktop-file-utils（`debuild` / `dpkg-buildpackage -rfakeroot` 与 `.desktop` 校验注册，先预留）、file / patchelf / chrpath / lintian / rpm（打包工具：ELF 修正、rpath 调整、`.deb` 规范检查与 RPM 打包），以及 **tzdata**——配合上面的 `TZ`：装完 `ln -snf /usr/share/zoneinfo/$TZ /etc/localtime`、写 `/etc/timezone`，再 `date` 打一行日志确认（构建日志里应看到 `CST`）。同一层还装 **wixl / wixl-data**（msitools）：在 Linux 上直接编译 Windows MSI 安装包，不必依赖 Windows 端的 WiX；装完 `wixl --version` 打一行日志确认。包清单统一放在 `apt_packages` 变量里，装完再 `dpkg-query -W ${apt_packages}` 打印每个 deb 的实际版本（输出「包名<TAB>版本」）——各变体镜像的 apt 安装块同理，日志里就能直接核对版本，不用进容器查。
 3. **UPX**：`UPX_VERSION=latest` 时从 `releases.atom` 取第一个稳定 tag（grep 锚定 href 行尾引号，天然跳过 `-beta` / `-rc` 预发布；不走 api.github.com，免认证且无限速），再按 `uname -m` 选 amd64/arm64 下载 tar.xz，装到 `/usr/local/bin/upx`。
 4. **Node.js**：`NODE_VERSION=latest` 时从 `dist/index.json` 取第一个非预发布版本（过滤 `-alpha` / `-rc`），下载官方 tar.xz 解压到 `/usr/local`；GitHub 侧不配置 registry（npm / pnpm 用官方默认 `registry.npmjs.org`），CNB 侧才用腾讯云；两侧都设 `pnpm config set ignore-scripts false`。另外单独一层用 npm 全局安装三个网站部署 CLI（`edgeone` / `wrangler` / `esa-cli`，版本变量 `EDGEONE_VERSION` / `WRANGLER_VERSION` / `ESA_CLI_VERSION`）：三者都是 npm 包、没有独立二进制，用这一步配好的 registry 安装；这一层放在 Go 工具链之后，某个 CLI 发版就只重建它自己，不会连带重跑前面的 `go install`。部署 CLI 之后还有一层装 Hugo（`HUGO_VERSION`）：官方 Release 提供 `hugo_extended_<version>_linux-{amd64,arm64}.tar.gz`，优先走 `install-tool` 下载二进制，失败回退 `go install github.com/gohugoio/hugo@<version>`；`go install` 兜底让 `dockerfile_tool_vars` 自动把 `HUGO_VERSION` 纳入解析与层缓存。
@@ -165,306 +165,60 @@ COPY --chmod=0755 .cnb/docker/install-tool.sh /usr/local/bin/install-tool
 
 ## 2. fnpack 镜像
 
-```dockerfile
-ARG GOLANG_IMAGE=golang:1-trixie
-FROM ${GOLANG_IMAGE}
-```
+fnpack 只有一层安装逻辑（下载二进制 + OCI 标签），不在本文件重复，逐段解析见 [../fnpack/dockerfile.md](../fnpack/dockerfile.md)。要点：`FROM` 由 CI 指向刚推好的 `<registry>/<repo>:<go 版本>`，`FNPACK_VERSION` 控制下载地址里的版本，ARM 产物文件名用 `arm` 而不是 `arm64`。
 
-- CI 里 `GOLANG_IMAGE` 是上一步刚推好的 `<registry>/<repo>:<go 版本>`，所以 fnpack 镜像只多一层。
-- 单独构建本文件时默认用上游 `golang:1-trixie`，此时镜像里**没有**本仓库预装的 UPX / nfpm / Node / Go 工具，只用于验证 fnpack 下载本身。
-- fnpack 版本由 `ARG FNPACK_VERSION` 控制，下载地址如下（`<arch>` 为 `amd64` 或 `arm`，ARM 用 `arm` 而不是 `arm64`）：
+## 3. 变体镜像
 
-```text
-https://static2.fnnas.com/fnpack/fnpack-<版本>-linux-<arch>
-```
-
-- 安装后用 `fnpack --help` 做一次执行探测（部分版本 `--help` 返回非 0，故失败不阻断构建）。
-- OCI `base.name` 记录 `GOLANG_IMAGE`，`base.digest` 记录基础镜像的 index digest。
-
-## 3. wails3 镜像
+fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 九个文件结构相同，只换开发包与 CLI：
 
 ```dockerfile
 ARG GOLANG_IMAGE=golang:1-trixie
 FROM ${GOLANG_IMAGE}
 ```
 
-- 与 fnpack 同构：`GOLANG_IMAGE` 由 CI 指向上一步刚推好的 `<registry>/<repo>:<go 版本>`，只多两层（apt 装 GTK4/WebKitGTK + `go install` wails3）。
-- apt 与 `GOPROXY` 都继承基座镜像：CNB 侧的 `Dockerfile.golang` 已配成 Go module 多源回退（腾讯 → goproxy.cn → goproxy.io → direct），所以两个平台的这个文件里都没有 `GITHUB_MIRROR` / `NODE_MIRROR` 开关。
-- 安装的开发包：`zip`、`unzip`、`pkg-config`、`libgtk-4-dev`、`libwebkitgtk-6.0-dev`、`libglib2.0-dev`、`libsoup-3.0-dev`、`libepoxy-dev`、`libgraphene-1.0-dev`、`libayatana-appindicator3-dev`（中间四个补齐 GTK4 / WebKitGTK 6.0 底层编译依赖，最后一个用于系统托盘）；装完立刻 `pkg-config --exists gtk4` / `webkitgtk-6.0` / `glib-2.0` / `libsoup-3.0` / `epoxy` / `graphene-1.0` / `ayatana-appindicator3-0.1` 断言，避免把问题推迟到使用者手里（这些包必须留在镜像里，它们就是镜像的用途）。
-- wails3 版本由 `ARG WAILS3_VERSION` 控制，默认 `latest`（不再钉死某个 tag）；CI 会先解析成 `v3.1.0` 这种具体版本再传进来。安装命令：
+- `GOLANG_IMAGE` 由 CI 指向上一步刚推好的 `<registry>/<repo>:<go 版本>`；默认值 `golang:1-trixie` 只用于脱离本仓库的裸构建。
+- apt 与 `GOPROXY` 都继承基座：CNB 侧 `Dockerfile.golang` 已配 Go module 多源回退（腾讯 → goproxy.cn → goproxy.io → direct），所以变体文件里都没有 `GITHUB_MIRROR` / `NODE_MIRROR` 开关。
+- 系统包装完即断言（`pkg-config --exists` / `ldconfig -p` / `gst-inspect-1.0`），缺包在镜像构建阶段就失败；`-dev` 包既是编译依赖也是运行依赖，必须留在镜像里。
+- CLI 用 `go install ...@${<变体>_VERSION}` 装到 `${GOPATH}/bin`（`/go/bin`，已在 `PATH`），`test -x` 做安装验证；`--mount=type=cache` 挂 Go 模块与编译缓存（mygo 另有 npm 缓存）。
+- OCI 元数据标签（`BUILD_DATE` / `VCS_REF` / `IMAGE_VERSION`）放在最后：它们每次构建都变，放前面会让 apt 与 `go install` 的缓存键跟着每次提交失效。
 
-```dockerfile
-go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS3_VERSION}"
-```
+各变体的包清单、断言与取舍理由写在各自 README，这里只列版本变量与入口：
 
-- `wails3` 落在 `${GOPATH}/bin`（`/go/bin`，已在 `PATH` 中），`test -x` + `wails3 version` 做安装验证。
-- `--mount=type=cache` 挂模块与编译缓存：`go install` 要编译整个 CLI，冷缓存下这一层是耗时大头。
+| 变体   | 版本变量                       | 专属文档                                           |
+|--------|--------------------------------|----------------------------------------------------|
+| fnpack | `FNPACK_VERSION`               | [../fnpack/dockerfile.md](../fnpack/dockerfile.md) |
+| wails3 | `WAILS3_VERSION`               | [../wails3/README.md](../wails3/README.md)         |
+| wails2 | `WAILS2_VERSION`               | [../wails2/README.md](../wails2/README.md)         |
+| fyne   | `FYNE_VERSION`                 | [../fyne/README.md](../fyne/README.md)             |
+| mygo   | `MYGO_VERSION` / `BUN_VERSION` | [../mygo/README.md](../mygo/README.md)             |
+| gio    | `GIO_VERSION`                  | [../gio/README.md](../gio/README.md)               |
+| nsgo   | `NSGO_VERSION`                 | [../nsgo/README.md](../nsgo/README.md)             |
+| viva   | `VIVA_VERSION`                 | [../viva/README.md](../viva/README.md)             |
+| asuka  | `ASUKA_VERSION`                | [../asuka/README.md](../asuka/README.md)           |
 
-## 4. wails2 镜像
+只在这几个文件里才有的特殊处理：
 
-与 wails3 同构，只换开发包与 CLI：apt 装 `libgtk-3-dev`、`libwebkit2gtk-4.1-dev`，装完 `pkg-config --exists gtk+-3.0` 与 `webkit2gtk-4.1` 断言；版本由 `ARG WAILS2_VERSION` 控制（默认 `latest`，CI 解析成 `v2.17.1` 这种具体 tag），安装命令：
+- **fnpack**：上游 ARM 产物文件名是 `arm` 而不是 `arm64`，`uname -m` 的 `aarch64` 必须映射过去（详见 [../fnpack/dockerfile.md](../fnpack/dockerfile.md)）。
+- **wails2**：trixie 已移除 `libwebkit2gtk-4.0-dev`，镜像装 4.1，编译应用时要带 `-tags webkit2_41`。
+- **gio**：变体叫 gio，CLI 却叫 `gogio`（模块 `gioui.org/cmd`），没有 `version` 子命令，也没有 linux 目标。
+- **nsgo**：上游没有 tag，`NSGO_VERSION` 解析出来是伪版本（`v0.0.0-<时间>-<哈希>`）。
+- **asuka**：`go install` 前先探针一次，装不上就降一个 patch 版本重试一次（只降一次），解析失败回退 `ASUKA_FALLBACK_VERSION`。
 
-```dockerfile
-go install "github.com/wailsapp/wails/v2/cmd/wails@${WAILS2_VERSION}"
-```
+## 4. 改哪个文件
 
-`wails` 落在 `${GOPATH}/bin`。注意 trixie 已移除 `libwebkit2gtk-4.0-dev`，所以用 Wails v2 编译应用时要带 `-tags webkit2_41`，细节见 [../wails2/README.md](../wails2/README.md)。
-
-## 5. fyne 镜像
-
-```dockerfile
-ARG GOLANG_IMAGE=golang:1-trixie
-FROM ${GOLANG_IMAGE}
-```
-
-- 与 wails3 同构：`GOLANG_IMAGE` 由 CI 指向上一步刚推好的 `<registry>/<repo>:<go 版本>`，只多两层（apt 装 OpenGL/X11/Wayland 开发包 + `go install` fyne）。
-- apt 与 `GOPROXY` 都继承基座镜像：CNB 侧的 `Dockerfile.golang` 已配成 Go module 多源回退（腾讯 → goproxy.cn → goproxy.io → direct），所以两个平台的这个文件里都没有 `GITHUB_MIRROR` / `NODE_MIRROR` 开关。
-- 安装的开发包照搬官方文档给 Debian / Ubuntu / Raspberry Pi OS 的那一条（`golang` 除外，基座已是 Go 镜像）：`gcc`、`libgl1-mesa-dev`、`xorg-dev`、`libwayland-dev`、`libxkbcommon-dev`。装完立刻断言以下 `.pc` 都能解析，避免问题以 cgo 报错的形式推迟到使用者手里：
-
-  ```sh
-  pkg-config --exists gl
-  pkg-config --exists x11
-  pkg-config --exists xrandr
-  pkg-config --exists xcursor
-  pkg-config --exists xinerama
-  pkg-config --exists xi
-  pkg-config --exists xxf86vm
-  pkg-config --exists wayland-client
-  pkg-config --exists xkbcommon
-  ```
-
-  这些包是镜像的用途本身，必须留在镜像里：编译 Fyne 应用要开 cgo 并链接 GL / X11 / Wayland。
-- fyne **CLI** 版本由 `ARG FYNE_VERSION` 控制，默认 `latest`（不再钉死某个 tag）；CI 会先解析成 `v1.7.4` 这种具体版本再传进来。安装命令：
-
-  ```dockerfile
-  go install -v "fyne.io/tools/cmd/fyne@${FYNE_VERSION}"
-  ```
-
-- 注意上游把 `fyne.io/tools` 的 `v1.26.0` / `v1.26.1` 标了 retract（误发），不要当成新版本。
-- `fyne` 落在 `${GOPATH}/bin`（`/go/bin`，已在 `PATH` 中），`test -x` + `fyne version` 做安装验证。
-- `--mount=type=cache` 挂模块与编译缓存：`go install` 要编译整个 CLI，冷缓存下这一层是耗时大头。
-
-## 6. mygo 镜像
-
-```dockerfile
-ARG GOLANG_IMAGE=golang:1-trixie
-FROM ${GOLANG_IMAGE}
-```
-
-- 与 fyne 同构：`GOLANG_IMAGE` 由 CI 指向上一步刚推好的 `<registry>/<repo>:<go 版本>`，多三层（apt 装 GTK3/WebKitGTK 4.1 开发包与无头运行库 → `go install` mygo → npm 装 bun）。
-- apt 与 `GOPROXY` 都继承基座镜像：CNB 侧的 `Dockerfile.golang` 已配成 Go module 多源回退（腾讯 → goproxy.cn → goproxy.io → direct），所以两个平台的这个文件里都没有 `GITHUB_MIRROR` / `NODE_MIRROR` 开关。
-- 安装的包分两组：
-  - 编译 / 运行库：`pkg-config`、`gcc`、`libgtk-3-dev`、`libwebkit2gtk-4.1-dev`、`libayatana-appindicator3-dev`、`libgl1-mesa-dev`、`xorg-dev`、`libwayland-dev`、`libxkbcommon-dev`
-  - 无头运行环境：`xvfb`、`xauth`、`dbus-x11`、`libgl1`、`libgl1-mesa-dri`、`libglx-mesa0`、`libegl-mesa0`、`fonts-dejavu-core`（与上游 mygo 的 CI 同一组包）
-
-  装完立刻断言 `.pc` 与运行库都在：
-
-  ```sh
-  pkg-config --exists gtk+-3.0
-  pkg-config --exists webkit2gtk-4.1
-  pkg-config --exists gl
-  pkg-config --exists x11
-  pkg-config --exists xrandr
-  pkg-config --exists xcursor
-  pkg-config --exists xinerama
-  pkg-config --exists xi
-  pkg-config --exists xxf86vm
-  pkg-config --exists wayland-client
-  pkg-config --exists xkbcommon
-  ldconfig -p | grep -q 'libgtk-3\.so\.0'
-  ldconfig -p | grep -q 'libwebkit2gtk-4\.1\.so'
-  ldconfig -p | grep -q 'libayatana-appindicator3\.so\.1'
-  ```
-
-  与 fyne / wails 的区别在于：mygo 的 Linux 后端是**纯 Go、不带 cgo**，它用 `github.com/ebitengine/purego` 在运行期 `dlopen` GTK3 / WebKitGTK。所以 `-dev` 包在这里有两个作用——(a) 顺带装上运行期要加载的 `.so`，(b) 用户应用若自带 cgo 绑定，编译期能解析 `.pc` 与头文件。这些包是镜像的用途本身，必须留在镜像里。
-- mygo **CLI** 版本由 `ARG MYGO_VERSION` 控制，默认 `latest`；CI 会先解析成 `v0.8.1` 这种具体版本再传进来。安装命令：
-
-  ```dockerfile
-  go install -v "github.com/egoist/mygo/cmd/mygo@${MYGO_VERSION}"
-  ```
-
-- `bun` 版本由 `ARG BUN_VERSION` 控制，默认 `latest`；CI 会先从 npm 解析成 `1.4.4` 这种具体版本再传进来。安装命令：
-
-  ```dockerfile
-  npm install -g --no-fund --no-audit "bun@${BUN_VERSION}"
-  ```
-
-  bun 对 mygo 自己是可选的，但 `mygo init` 默认 Web 前端模板的 `DevCommand` / `BuildCommand` 就是 `bun run ...`，装它是为了让默认模板开箱即用。走 npm 装是因为基座把 `wget` 清掉了、`GITHUB_MIRROR` 也只对基座自身生效，下载 GitHub Release 不可行。
-- `mygo` 落在 `${GOPATH}/bin`（`/go/bin`，已在 `PATH` 中），`test -x` + `mygo version` 做安装验证。
-- 两个 `--mount=type=cache` 分别挂 Go 模块 / 编译缓存与 npm 缓存：冷缓存下这两层是耗时大头。
-- OCI 元数据标签放在最后：`BUILD_DATE` / `VCS_REF` / `IMAGE_VERSION` 每次构建都变，放前面会让 apt、`go install`、npm 三层的缓存键跟着每次提交一起失效。
-
-## 7. gio 镜像
-
-```dockerfile
-ARG GOLANG_IMAGE=golang:1-trixie
-FROM ${GOLANG_IMAGE}
-```
-
-- 与 fyne / mygo 同构：`GOLANG_IMAGE` 由 CI 指向上一步刚推好的 `<registry>/<repo>:<go 版本>`，多三层（apt 装 EGL/GLES、X11、Wayland、Vulkan 开发包与无头运行库 → `go install` gogio → 真实编译一个最小 Gio 程序做校验）。
-- apt 与 `GOPROXY` 都继承基座镜像：CNB 侧的 `Dockerfile.golang` 已配成 Go module 多源回退（腾讯 → goproxy.cn → goproxy.io → direct），所以两个平台的这个文件里都没有 `GITHUB_MIRROR` / `NODE_MIRROR` 开关。
-- **变体名叫 gio，CLI 却叫 `gogio`**（模块 `gioui.org/cmd`），镜像里没有 `gio` 这个二进制。`gogio` 是打包工具（android / ios / tvos / js / windows / macos），**没有 linux 目标**，也**没有 `version` 子命令**；Linux 桌面程序就是普通 `go build` + cgo。所以这个镜像的重点不是 `gogio` 本身，而是 cgo 依赖齐全。
-- 安装的包分两组：
-  - 编译 / 运行库：`pkg-config`、`gcc`、`libegl1-mesa-dev`、`libgles2-mesa-dev`、`libx11-dev`、`libx11-xcb-dev`、`libxcursor-dev`、`libxfixes-dev`、`libxrandr-dev`、`libxinerama-dev`、`libxi-dev`、`libxxf86vm-dev`、`libwayland-dev`、`libxkbcommon-dev`、`libxkbcommon-x11-dev`、`libffi-dev`、`libvulkan-dev`
-  - 无头运行环境：`xvfb`、`xauth`、`dbus-x11`、`libgl1-mesa-dri`、`libglx-mesa0`、`libegl-mesa0`、`mesa-vulkan-drivers`、`fonts-dejavu-core`
-
-  装完立刻断言 `.pc` 与运行库都在：
-
-  ```sh
-  pkg-config --exists egl
-  pkg-config --exists glesv2
-  pkg-config --exists wayland-client
-  pkg-config --exists wayland-cursor
-  pkg-config --exists wayland-egl
-  pkg-config --exists x11
-  pkg-config --exists x11-xcb
-  pkg-config --exists xkbcommon
-  pkg-config --exists xkbcommon-x11
-  pkg-config --exists xcursor
-  pkg-config --exists xfixes
-  pkg-config --exists xrandr
-  pkg-config --exists xinerama
-  pkg-config --exists xi
-  pkg-config --exists xxf86vm
-  pkg-config --exists libffi
-  pkg-config --exists vulkan
-  ldconfig -p | grep -q 'libEGL\.so\.1'
-  ldconfig -p | grep -q 'libGL\.so\.1'
-  ldconfig -p | grep -q 'libvulkan\.so\.1'
-  ldconfig -p | grep -q 'libwayland-client\.so\.0'
-  ldconfig -p | grep -q 'libxkbcommon\.so\.0'
-  ldconfig -p | grep -q 'libX11\.so\.6'
-  ```
-
-  这些 `-dev` 包既是编译依赖也是运行依赖（`-dev` 会把运行库一起装上），是镜像的用途本身，必须留在镜像里。
-- gogio **CLI** 版本由 `ARG GIO_VERSION` 控制（模块 `gioui.org/cmd`），默认 `latest`；CI 会先解析成 `v0.10.3` 这种具体版本再传进来。安装命令：
-
-  ```dockerfile
-  go install -v "gioui.org/cmd/gogio@${GIO_VERSION}"
-  ```
-
-- `gogio` 落在 `${GOPATH}/bin`（`/go/bin`，已在 `PATH` 中），`test -x` 做安装验证；**不要**用 `gogio version` 验证（没有这个子命令），无参数运行会打 usage 到 stderr 且非零退出。
-- `--mount=type=cache` 挂 Go 模块与编译缓存：冷缓存下 `go install` 是耗时大头。
-- OCI 元数据标签放在最后：`BUILD_DATE` / `VCS_REF` / `IMAGE_VERSION` 每次构建都变，放前面会让 apt 与 `go install` 两层的缓存键跟着每次提交一起失效。
-
-## 8. nsgo 镜像
-
-```dockerfile
-ARG GOLANG_IMAGE=golang:1-trixie
-FROM ${GOLANG_IMAGE}
-```
-
-- 与 fyne / mygo 同构：`GOLANG_IMAGE` 由 CI 指向上一步刚推好的 `<registry>/<repo>:<go 版本>`，多两层（apt 装 GTK4/WebKitGTK 6.0/GStreamer 开发包与无头运行库 → `go install` nsgo）。
-- apt 与 `GOPROXY` 都继承基座镜像：CNB 侧的 `Dockerfile.golang` 已配成 Go module 多源回退（腾讯 → goproxy.cn → goproxy.io → direct），所以两个平台的这个文件里都没有 `GITHUB_MIRROR` / `NODE_MIRROR` 开关。
-- 安装的包分三组：
-  - 编译 / 运行库：`pkg-config`、`libgtk-4-dev`、`libwebkitgtk-6.0-dev`、`libglib2.0-dev`、`libpango1.0-dev`、`libcairo2-dev`、`libfontconfig1-dev`、`libgdk-pixbuf-2.0-dev`
-  - GStreamer 媒体栈：`libgstreamer1.0-dev`、`libgstreamer-plugins-base1.0-dev`、`gstreamer1.0-tools`、`gstreamer1.0-plugins-base` / `good` / `bad` / `ugly`、`gstreamer1.0-libav`
-  - 无头运行环境：`xvfb`、`xauth`、`dbus-x11`、`libgl1-mesa-dri`、`libglx-mesa0`、`libegl-mesa0`、`shared-mime-info`、`adwaita-icon-theme`、`fonts-dejavu-core`
-
-  装完立刻断言 `.pc`、运行库与解码器都在：
-
-  ```sh
-  pkg-config --exists gtk4
-  pkg-config --exists webkitgtk-6.0
-  pkg-config --exists glib-2.0
-  pkg-config --exists gobject-2.0
-  pkg-config --exists gio-2.0
-  pkg-config --exists pango
-  pkg-config --exists pangocairo
-  pkg-config --exists cairo
-  pkg-config --exists cairo-gobject
-  pkg-config --exists fontconfig
-  pkg-config --exists gdk-pixbuf-2.0
-  pkg-config --exists gstreamer-1.0
-  pkg-config --exists gstreamer-app-1.0
-  pkg-config --exists gstreamer-video-1.0
-  ldconfig -p | grep -q 'libgtk-4\.so\.1'
-  ldconfig -p | grep -q 'libwebkitgtk-6\.0\.so\.4'
-  ldconfig -p | grep -q 'libgstreamer-1\.0\.so\.0'
-  ldconfig -p | grep -q 'libgstapp-1\.0\.so\.0'
-  ldconfig -p | grep -q 'libgstvideo-1\.0\.so\.0'
-  gst-inspect-1.0 avdec_h264 >/dev/null
-  gst-inspect-1.0 avdec_aac >/dev/null
-  ```
-
-  与 wails3 的区别在于：nsgo 还要 GStreamer 媒体栈（WebKitGTK 6.0 的视频播放后端），并且冒烟会实际确认 H.264 / AAC 解码插件可用——光有 `libgstreamer` 不够，`gstreamer1.0-libav` 必须在。nsgo 的 Linux 后端同样不带 cgo，运行期用 purego `dlopen` GTK4 / WebKitGTK，所以 `-dev` 包同时承担编译与运行两种作用。
-- nsgo **CLI** 版本由 `ARG NSGO_VERSION` 控制（模块 `github.com/nsgo-dev/nsgo`），默认 `latest`；上游没有 tag，CI 会先解析成 `v0.0.0-<时间>-<哈希>` 这种伪版本再传进来。安装命令：
-
-  ```dockerfile
-  go install -v "github.com/nsgo-dev/nsgo/cmd/nsgo@${NSGO_VERSION}"
-  ```
-
-- `nsgo` 落在 `${GOPATH}/bin`（`/go/bin`，已在 `PATH` 中），`test -x` 做安装验证；它没有 `version` 子命令，版本用 `go version -m` 读，可执行性用 `nsgo --help` 验证。
-- `--mount=type=cache` 挂 Go 模块与编译缓存：冷缓存下 `go install` 是耗时大头。
-- OCI 元数据标签放在最后：`BUILD_DATE` / `VCS_REF` / `IMAGE_VERSION` 每次构建都变，放前面会让 apt 与 `go install` 两层的缓存键跟着每次提交一起失效。
-
-## 9. viva 镜像
-
-```dockerfile
-ARG GOLANG_IMAGE=golang:1-trixie
-FROM ${GOLANG_IMAGE}
-```
-
-- 与 fyne / mygo 同构：`GOLANG_IMAGE` 由 CI 指向上一步刚推好的 `<registry>/<repo>:<go 版本>`，多两层（apt 装 XCB/Vulkan、GTK3/WebKit2GTK 4.1 开发包与无头运行库 → `go install` viva）。
-- apt 与 `GOPROXY` 都继承基座镜像：CNB 侧的 `Dockerfile.golang` 已配成 Go module 多源回退（腾讯 → goproxy.cn → goproxy.io → direct），所以两个平台的这个文件里都没有 `GITHUB_MIRROR` / `NODE_MIRROR` 开关。
-- 安装的包分三组：
-  - XCB / X11：`pkg-config`、`libx11-dev`、`libx11-xcb-dev`、`libxcb1-dev`、`libxcb-randr0-dev`、`libxcb-sync-dev`、`libxcb-cursor-dev`、`libxkbcommon-dev`、`libxkbcommon-x11-dev`
-  - Vulkan 与文本渲染：`libvulkan-dev`、`libfontconfig1-dev`、`libglib2.0-dev`、`libpango1.0-dev`、`libcairo2-dev`、`libgdk-pixbuf-2.0-dev`
-  - GTK3 / WebKit2GTK 4.1 与无头运行环境：`libgtk-3-dev`、`libwebkit2gtk-4.1-dev`、`libgl1-mesa-dri`、`libglx-mesa0`、`libegl-mesa0`、`mesa-vulkan-drivers`、`xvfb`、`xauth`、`dbus-x11`、`shared-mime-info`、`adwaita-icon-theme`、`fonts-dejavu-core`
-
-  装完立刻断言 `.pc` 与运行库都在：
-
-  ```sh
-  pkg-config --exists xcb
-  pkg-config --exists xcb-randr
-  pkg-config --exists xcb-sync
-  pkg-config --exists xcb-cursor
-  pkg-config --exists x11
-  pkg-config --exists x11-xcb
-  pkg-config --exists xkbcommon
-  pkg-config --exists xkbcommon-x11
-  pkg-config --exists vulkan
-  pkg-config --exists fontconfig
-  pkg-config --exists glib-2.0
-  pkg-config --exists gobject-2.0
-  pkg-config --exists gio-2.0
-  pkg-config --exists pango
-  pkg-config --exists pangocairo
-  pkg-config --exists cairo
-  pkg-config --exists gdk-pixbuf-2.0
-  pkg-config --exists gtk+-3.0
-  pkg-config --exists webkit2gtk-4.1
-  ldconfig -p | grep -q 'libxcb\.so\.1'
-  ldconfig -p | grep -q 'libvulkan\.so\.1'
-  ldconfig -p | grep -q 'libgtk-3\.so\.0'
-  ldconfig -p | grep -q 'libwebkit2gtk-4\.1\.so\.0'
-  ```
-
-  viva 默认 Linux 后端是 XCB + Vulkan；`vivagtk` 构建标签才走 GTK3 / WebKit2GTK 4.1。两组依赖都装，用户切换后端时不用再补包。`mesa-vulkan-drivers` 提供 lavapipe 软件驱动，冒烟会确认 `/usr/share/vulkan/icd.d` 下有 ICD JSON。
-- viva **CLI** 版本由 `ARG VIVA_VERSION` 控制（模块 `github.com/vivaui/viva`），默认 `latest`；CI 会先解析成 `v0.6.4` 这种具体 tag 再传进来。安装命令：
-
-  ```dockerfile
-  go install -v "github.com/vivaui/viva/cmd/viva@${VIVA_VERSION}"
-  ```
-
-- `viva` 落在 `${GOPATH}/bin`（`/go/bin`，已在 `PATH` 中），`test -x` + `viva --version` 做安装验证。
-- `--mount=type=cache` 挂 Go 模块与编译缓存：冷缓存下 `go install` 是耗时大头。
-- OCI 元数据标签放在最后：`BUILD_DATE` / `VCS_REF` / `IMAGE_VERSION` 每次构建都变，放前面会让 apt 与 `go install` 两层的缓存键跟着每次提交一起失效。
-
-## 10. 改哪个文件
-
-| 要改的东西         | 改哪里                                                                                                                                                                                                              |
-|--------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Go 基座版本        | 两份 `Dockerfile.golang` 的 `GO_VERSION`（默认 `1` = 自动跟随最新）                                                                                                                                                 |
-| 某个工具版本       | 两份 `Dockerfile.golang` 的对应 `ARG`（默认 `latest` = 自动追新）                                                                                                                                                   |
-| fnpack 版本        | 两份 `Dockerfile.fnpack` 的 `FNPACK_VERSION`（默认值，可被手动触发的 `fnpack_version` 覆盖）                                                                                                                        |
-| wails3 版本        | 两份 `Dockerfile.wails3` 的 `WAILS3_VERSION`（默认 `latest`，可被 `wails3_version` 覆盖）                                                                                                                           |
-| wails2 版本        | 两份 `Dockerfile.wails2` 的 `WAILS2_VERSION`（默认 `latest`，可被 `wails2_version` 覆盖）                                                                                                                           |
-| fyne 版本          | 两份 `Dockerfile.fyne` 的 `FYNE_VERSION`（默认 `latest`，可被 `fyne_version` 覆盖）                                                                                                                                 |
-| mygo 版本          | 两份 `Dockerfile.mygo` 的 `MYGO_VERSION`（默认 `latest`，可被 `mygo_version` 覆盖）                                                                                                                                 |
-| bun 版本           | 两份 `Dockerfile.mygo` 的 `BUN_VERSION`（默认 `latest`，可被 `bun_version` 覆盖）                                                                                                                                   |
-| gogio 版本         | 两份 `Dockerfile.gio` 的 `GIO_VERSION`（默认 `latest`，可被 `gio_version` 覆盖）                                                                                                                                    |
-| nsgo 版本          | 两份 `Dockerfile.nsgo` 的 `NSGO_VERSION`（默认 `latest`，上游无 tag，解析为伪版本，可被 `nsgo_version` 覆盖）                                                                                                       |
-| viva 版本          | 两份 `Dockerfile.viva` 的 `VIVA_VERSION`（默认 `latest`，可被 `viva_version` 覆盖）                                                                                                                                 |
-| 下载源             | 构建脚本的 `MIRROR` / 构建参数                                                                                                                                                                                      |
-| 标签规则、冒烟断言 | 两份 `build-golang.sh` + 两份 `build-fnpack.sh` + 两份 `build-wails3.sh` + 两份 `build-wails2.sh` + 两份 `build-fyne.sh` + 两份 `build-mygo.sh` + 两份 `build-gio.sh` + 两份 `build-nsgo.sh` + 两份 `build-viva.sh` |
+| 要改的东西         | 改哪里                                                                                                                                                                                                                                      |
+|--------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Go 基座版本        | 两份 `Dockerfile.golang` 的 `GO_VERSION`（默认 `1` = 自动跟随最新）                                                                                                                                                                         |
+| 某个工具版本       | 两份 `Dockerfile.golang` 的对应 `ARG`（默认 `latest` = 自动追新）                                                                                                                                                                           |
+| fnpack 版本        | 两份 `Dockerfile.fnpack` 的 `FNPACK_VERSION`（默认值，可被手动触发的 `fnpack_version` 覆盖）                                                                                                                                                |
+| wails3 版本        | 两份 `Dockerfile.wails3` 的 `WAILS3_VERSION`（默认 `latest`，可被 `wails3_version` 覆盖）                                                                                                                                                   |
+| wails2 版本        | 两份 `Dockerfile.wails2` 的 `WAILS2_VERSION`（默认 `latest`，可被 `wails2_version` 覆盖）                                                                                                                                                   |
+| fyne 版本          | 两份 `Dockerfile.fyne` 的 `FYNE_VERSION`（默认 `latest`，可被 `fyne_version` 覆盖）                                                                                                                                                         |
+| mygo 版本          | 两份 `Dockerfile.mygo` 的 `MYGO_VERSION`（默认 `latest`，可被 `mygo_version` 覆盖）                                                                                                                                                         |
+| bun 版本           | 两份 `Dockerfile.mygo` 的 `BUN_VERSION`（默认 `latest`，可被 `bun_version` 覆盖）                                                                                                                                                           |
+| gogio 版本         | 两份 `Dockerfile.gio` 的 `GIO_VERSION`（默认 `latest`，可被 `gio_version` 覆盖）                                                                                                                                                            |
+| nsgo 版本          | 两份 `Dockerfile.nsgo` 的 `NSGO_VERSION`（默认 `latest`，上游无 tag，解析为伪版本，可被 `nsgo_version` 覆盖）                                                                                                                               |
+| viva 版本          | 两份 `Dockerfile.viva` 的 `VIVA_VERSION`（默认 `latest`，可被 `viva_version` 覆盖）                                                                                                                                                         |
+| asuka 版本         | 两份 `Dockerfile.asuka` 的 `ASUKA_VERSION`（默认 `latest`，可被 `asuka_version` 覆盖；解析失败回退 `ASUKA_FALLBACK_VERSION`）                                                                                                               |
+| 下载源             | 构建脚本的 `MIRROR` / 构建参数                                                                                                                                                                                                              |
+| 标签规则、冒烟断言 | 两份 `build-golang.sh` + 两份 `build-fnpack.sh` + 两份 `build-wails3.sh` + 两份 `build-wails2.sh` + 两份 `build-fyne.sh` + 两份 `build-mygo.sh` + 两份 `build-gio.sh` + 两份 `build-nsgo.sh` + 两份 `build-viva.sh` + 两份 `build-asuka.sh` |

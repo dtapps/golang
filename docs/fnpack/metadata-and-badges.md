@@ -1,6 +1,6 @@
 # 构建元数据与徽章（fnpack）
 
-> 每次 fnpack 构建把 fnpack 版本、两层 digest（本镜像与基座）、两个平台的体积、两个时间戳写成当前 commit 的元数据，README 徽章从这批 key 取值。golang 基座有一套对应的 `golang_*` 元数据（两套键同挂一个 commit），跨镜像的总表与 digest 固定方式见 [../golang/images-and-tags.md](../golang/images-and-tags.md)，平台层的写入与读取链路见 [../cnb.md](../cnb.md) 与 [../github.md](../github.md)。
+> 每次 fnpack 构建把 fnpack 版本、两层 digest（本镜像与基座）、两个平台的体积、两个时间戳写成当前 commit 的元数据，README 徽章从这批 key 取值。golang 基座有一套对应的 `golang_*` 元数据（两套键同挂一个 commit），跨镜像的总表与 digest 固定方式见 [../common/metadata.md](../common/metadata.md) 与 [../common/tags.md](../common/tags.md)，平台层的写入与读取链路见 [../cnb.md](../cnb.md) 与 [../github.md](../github.md)。
 
 ## 生成的 JSON
 
@@ -75,7 +75,7 @@ GitHub 侧不写 commit 注解：同样的 JSON 写进 Step Summary，并上传 
 
 ## 徽章
 
-[`docs/fnpack/README.md`](README.md) 与 [`docs/golang/README.md`](../golang/README.md) 的徽章从下面这条地址取值：
+[`docs/fnpack/README.md`](README.md) 与 [`docs/golang/README.md`](../golang/README.md) 的徽章从下面这条地址取值（通用键与徽章机制见 [../common/metadata.md](../common/metadata.md)）：
 
 ```text
 https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/{key}
@@ -115,7 +115,8 @@ docker buildx imagetools inspect "${IMAGE}@${PLATFORM_DIGEST}" --raw \
 
 ## 相关文档
 
-- [基座镜像与标签](../golang/images-and-tags.md)——两套键的总表、digest 固定
+- [共用元数据键](../common/metadata.md)——两套键的总表、徽章与 `unknown`
+- [镜像地址与标签](../common/tags.md)——digest 固定
 - [CNB 平台层](../cnb.md)——注解插件、徽章地址来源
 - [GitHub](../github.md)——Step Summary / artifact 的写入与读取方式
 - [Dockerfile.fnpack 解析](dockerfile.md)——`fnpack_version` 的来源

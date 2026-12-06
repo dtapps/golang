@@ -269,7 +269,7 @@ permissions:
 
 不需要 `id-token: write` / `attestations: write`（`--provenance=mode=min` 由 buildx 本地生成），也不需要 `actions: read`（`queue: max` 是平台层能力，`upload-artifact` 走 `ACTIONS_RUNTIME_TOKEN`）。
 
-> 降成 `packages: read` 会在首次 `--push` 时被拒，排查见 [构建失败排查](golang/troubleshooting.md#推送-ghcr-报-denied)。
+> 降成 `packages: read` 会在首次 `--push` 时被拒，排查见 [构建失败排查](common/troubleshooting.md#推送-ghcr-报-denied)。
 
 ## 与 CNB 的差异
 

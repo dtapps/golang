@@ -6,7 +6,7 @@
 
 > **asuka 是实验性的 Go 跨平台应用框架**：一次写 Go，分别用 UIKit / Android Views / AppKit / Win32 / GTK 4 + libadwaita / WebAssembly 渲染各平台原生控件。Linux 桌面目标用 GTK 4 + libadwaita，所以镜像的重点是 **GTK 4 / libadwaita 的开发与运行库齐全**：Dockerfile 第 1 层用 `pkg-config --exists` 逐个断言，缺一个就构建失败；`-dev` 包同时保留，使用者项目自己写 cgo 绑定时也能用。
 
-> **本目录的分工**：asuka 镜像 = 基座镜像 + GTK4/libadwaita 开发包 + 无头运行库 + `asuka` CLI，所以这里只收 asuka 专属的内容（版本策略、构建用法、元数据）。构建、CI、标签、镜像源、维护、排错等共用机制都在 [`docs/golang/`](../golang/index.md)，不在这里重复。文档与实现冲突时，以两份 `Dockerfile.asuka` 与两份 `build-asuka.sh` 为准。
+> **本目录的分工**：asuka 镜像 = 基座镜像 + GTK4/libadwaita 开发包 + 无头运行库 + `asuka` CLI，所以这里只收 asuka 专属的内容（版本策略、构建用法、冒烟断言）。地址与标签见 [../common/tags.md](../common/tags.md)，元数据见 [../common/metadata.md](../common/metadata.md)，CI 与镜像关系见 [../common/ci.md](../common/ci.md) / [../common/images.md](../common/images.md)。文档与实现冲突时，以两份 `Dockerfile.asuka` 与两份 `build-asuka.sh` 为准。
 
 ## 镜像里有什么
 
@@ -53,17 +53,6 @@
 
 > asuka 是 pre-1.0 的实验项目，上游 API 可能频繁变化；**没有 `--version` / `version` 子命令**，冒烟用 `asuka --help`（打印 usage、退出码 0）验证 CLI 可运行，版本直接从 `go version -m` 的内嵌模块信息读取。
 
-## 地址与标签
-
-| 平台   | 地址                                 |
-|--------|--------------------------------------|
-| CNB    | `docker.cnb.cool/dtapp/golang/asuka` |
-| GitHub | `ghcr.io/dtapps/golang/asuka`        |
-
-标签与基座同一套契约：`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`。`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升，所以 asuka 的移动标签永远不会跑到基座前面。完整契约见 [../golang/images-and-tags.md](../golang/images-and-tags.md)。
-
-asuka 的 CLI 版本**不占标签**：要复现某一份产物请用元数据里的 `asuka_digest`，要回到某个版本请手动触发并填 `asuka_version`。
-
 ## 快速使用
 
 ```bash
@@ -80,33 +69,33 @@ docker run --rm -v "$PWD":/src -w /src ghcr.io/dtapps/golang/asuka:latest asuka 
 docker run --rm -v "$PWD":/src -w /src ghcr.io/dtapps/golang/asuka:latest xvfb-run -a asuka dev -p linux
 ```
 
-## CI 触发
+作为 CI 的基础镜像：
 
-- CNB：`.cnb/workflows/build-asuka.yml`，定时任务暂时停用，仅用「打包 Golang + asuka 镜像（多架构）」按钮手动触发，可填 `version` / `asuka_version`。
-- GitHub：`.github/workflows/build-asuka.yml`，每天 **11:05 UTC** 定时触发，对应 cron `5 11 * * *`，排在 build-viva（10:05 UTC）之后 1 小时；手动触发同样可填 `version` / `asuka_version`。
+```dockerfile
+FROM ghcr.io/dtapps/golang/asuka:latest
+# 已含 GTK4 / libadwaita 开发包、无头运行库与 asuka CLI
+```
 
-## 元数据与徽章
+用 `latest` / `<major.minor>` 时拿到的是当天构建；要固定产物就把元数据里的 `asuka_digest` 拿来用：
 
-CI 把本次产物信息写到 `.cnb/annotation-asuka.json` / `.github/annotation-asuka.json`：
+```bash
+docker pull ghcr.io/dtapps/golang/asuka@sha256:<asuka_digest>
+```
 
-| key                  | 含义                              |
-|----------------------|-----------------------------------|
-| `asuka_image`        | 完整镜像地址                      |
-| `asuka_digest`       | 多架构清单 digest                 |
-| `asuka_digest_short` | digest 前 12 位，徽章用           |
-| `asuka_size`         | linux/amd64 镜像体积              |
-| `asuka_size_arm64`   | linux/arm64 镜像体积              |
-| `asuka_version`      | 本次装上的 asuka 版本（不占标签） |
-| `image_version`      | Go 版本（与基座同名标签一致）     |
-| `golang_version`     | 基座实际 Go 版本                  |
-| `asuka_base_image`   | 作为基座的基础镜像引用            |
-| `asuka_base_digest`  | 基座清单 digest                   |
-| `apt_versions`       | 新增 apt 包的实际版本             |
-| `built_at`           | 构建完成时间                      |
-| `source_date`        | 源码最后提交时间                  |
+## 地址与标签
 
-任何一步失败都会停在原地，`latest` / `<major.minor>` 不会提升；排错见 [golang/troubleshooting.md](../golang/troubleshooting.md)。
+与基座同一套契约（`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`），`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升；完整契约见 [../common/tags.md](../common/tags.md)。asuka 的 CLI 版本**不占标签**：要复现某一份产物用元数据里的 `asuka_digest`，要回到某个版本请手动触发并填 `asuka_version`。
 
-## 九个镜像的关系
+## 冒烟断言
 
-fnpack、wails3、wails2、fyne、mygo、gio、nsgo、viva 与 asuka 是九个**平级**的变体，互不包含：需要打包 `.fpk` 用 `fnpack`，需要编译 Wails v3 应用用 `wails3`，编译 Wails v2 应用用 `wails2`，编译 Fyne 桌面应用用 `fyne`，编译 MyGo 桌面应用用 `mygo`，用 cgo 编译 Gio 桌面应用用 `gio`，编译 nsgo 应用用 `nsgo`，编译 viva 应用用 `viva`，编译 asuka 应用用 `asuka`；都要就在自己 Dockerfile 里 `FROM golang:latest` 再各装一个。
+- `go version` 与基座一致；`go` / `node` / `pnpm` / `pkg-config` 等继承项都在
+- `pkg-config --exists gtk4` 与 `pkg-config --exists libadwaita-1` 都成立
+- `asuka` 可执行，`asuka --help` 能打出 usage（退出码 0）
+- `go version -m "$(command -v asuka)"` 里的 `github.com/egoist/asuka` 模块版本等于本次目标版本（回退 `latest` 时只验证可执行）
+- 基座里不该出现的其它变体 CLI 依旧不存在
+
+任何一步失败都会停在原地：`latest` / `<major.minor>` 不动。事件矩阵与调度见 [../common/ci.md](../common/ci.md)。
+
+## 元数据
+
+CNB 侧写 `.cnb/annotation-asuka.json`，GitHub 侧写 `.github/annotation-asuka.json`（都不入库）。`asuka_*` 键的含义、徽章地址与 `unknown` 排查见 [../common/metadata.md](../common/metadata.md)。

@@ -166,7 +166,7 @@ docker build -f .cnb/docker/Dockerfile.golang \
 - [ ] 本地构建十个镜像成功
 - [ ] golang 镜像里 `fnpack` / `wails3` / `wails` / `fyne` / `mygo` / `gogio` / `nsgo` / `viva` 都不存在；fnpack 镜像里只有 `fnpack`；wails3 镜像里只有 `wails3`；wails2 镜像里只有 `wails`；fyne 镜像里只有 `fyne`；mygo 镜像里只有 `mygo`（外加可选的前端工具 `bun`）；gio 镜像里只有 `gogio`（模块 `gioui.org/cmd`，不是 `gio`）；nsgo 镜像里只有 `nsgo`；viva 镜像里只有 `viva`
 - [ ] 没有把 `.cnb/annotation*.json` / `.github/annotation*.json` 提交进去
-- [ ] 文档同步更新（至少 `docs/golang/` 与对应变体目录）
+- [ ] 文档同步更新（共用机制改 `docs/common/`，基座改 `docs/golang/`，变体改对应变体目录）
 
 ## 提交信息
 
