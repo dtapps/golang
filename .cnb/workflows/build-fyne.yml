@@ -123,8 +123,8 @@
     - *build_fyne_merge
 
 main:
-  # 每天 06:05（Asia/Shanghai）构建 fyne，与手动按钮共用上面的 job 定义。
-  'crontab: 5 6 * * *':
+  # 每周一、四 06:05（Asia/Shanghai）构建 fyne，与手动按钮共用上面的 job 定义。
+  'crontab: 5 6 * * 1,4':
     - *build_fyne_amd64
     - *build_fyne_arm64
     - *build_fyne_merge

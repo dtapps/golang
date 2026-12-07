@@ -111,7 +111,7 @@
   # 三条 pipeline 并行：原生 amd64 / arm64 各构建一个架构，merge 等两者完成后
   # 合并成多架构标签再发布。推送 <registry>/<repo>/wails2。
   # 基础镜像 <registry>/<repo>:<go 版本> 由 build-golang.yml 产出，这里只追加
-  # GTK3/WebKit2GTK 4.1 开发包与 wails CLI；定时任务暂时停用（仅按需手动触发）。
+  # GTK3/WebKit2GTK 4.1 开发包与 wails CLI；定时任务每周一 05:05（Asia/Shanghai）构建一次。
   #
   # wails2 版本默认跟随上游最新稳定版（Dockerfile 的 WAILS2_VERSION=latest，
   # 脚本构建前解析成具体 tag 再传进 build-arg，层缓存才跟得上版本）；
@@ -121,12 +121,9 @@
     - *build_wails2_arm64
     - *build_wails2_merge
 
-# wails2 定时任务暂时停用（旧版，仅按需手动构建）。
-# 需要恢复时取消下面几行注释（注意 main 键本身也要一起恢复，空 main: 会在
-# include 合并时把其它 workflow 的 main 事件冲掉）：
-
-# main:
-#   'crontab: 5 5 * * *':
-#     - *build_wails2_amd64
-#     - *build_wails2_arm64
-#     - *build_wails2_merge
+main:
+  # 每周一 05:05（Asia/Shanghai）构建 wails2，与手动按钮共用上面的 job 定义。
+  'crontab: 5 5 * * 1':
+    - *build_wails2_amd64
+    - *build_wails2_arm64
+    - *build_wails2_merge

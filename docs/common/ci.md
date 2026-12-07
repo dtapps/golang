@@ -15,32 +15,32 @@
 | `golang/viva`   | `.cnb/workflows/build-viva.yml`   | `build-viva.yml`   |
 | `golang/asuka`  | `.cnb/workflows/build-asuka.yml`  | `build-asuka.yml`  |
 
-fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 镜像都 `FROM` 同版本的 golang 基础镜像，所以顺序是「先基础镜像、后九个变体」，九个变体彼此独立；定时上除第一个变体 fnpack 与基座间隔 3 小时、fyne 与 wails3 间隔 2 小时外，其余变体按仓库顺序各间隔 1 小时，最后一个 asuka 距基座已过十一小时。
+fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 镜像都 `FROM` 同版本的 golang 基础镜像，所以顺序是「先基础镜像、后九个变体」，九个变体彼此独立；定时上除第一个变体 fnpack 与基座间隔 3 小时、fyne 与 wails3 间隔 2 小时外，其余变体按仓库顺序各间隔 1 小时，最后一个 asuka 距基座已过十一小时。CNB 侧部分变体不是每天跑（fnpack 周一/三/五，fyne 周一/四，wails2 / gio / asuka 周一），GitHub 侧仍每天执行，见下表。
 
 ## 事件矩阵
 
 ### CNB
 
-| 事件                                                                             | 定义位置                                                            | 产物 / 行为                                     |
-|----------------------------------------------------------------------------------|---------------------------------------------------------------------|-------------------------------------------------|
-| `'crontab: 5 0 * * *'`                                                           | `.cnb/workflows/build-golang.yml` 的 `main`                         | 每天 00:05 构建 golang 基础镜像；不传 version   |
-| `'crontab: 5 3 * * *'`                                                           | `.cnb/workflows/build-fnpack.yml` 的 `main`                         | 每天 03:05 构建 fnpack；使用 00:05 的基础镜像   |
-| `'crontab: 5 4 * * *'`                                                           | `.cnb/workflows/build-wails3.yml` 的 `main`                         | 每天 04:05 构建 wails3                          |
-| wails2 定时（暂时停用）                                                          | `.cnb/workflows/build-wails2.yml` 的注释块                          | 仅手动触发，见 [maintenance.md](maintenance.md) |
-| `'crontab: 5 6 * * *'`                                                           | `.cnb/workflows/build-fyne.yml` 的 `main`                           | 每天 06:05 构建 fyne                            |
-| `'crontab: 5 7 * * *'`                                                           | `.cnb/workflows/build-mygo.yml` 的 `main`                           | 每天 07:05 构建 mygo                            |
-| `'crontab: 5 8 * * *'`                                                           | `.cnb/workflows/build-gio.yml` 的 `main`                            | 每天 08:05 构建 gio                             |
-| `'crontab: 5 9 * * *'`                                                           | `.cnb/workflows/build-nsgo.yml` 的 `main`                           | 每天 09:05 构建 nsgo                            |
-| `'crontab: 5 10 * * *'`                                                          | `.cnb/workflows/build-viva.yml` 的 `main`                           | 每天 10:05 构建 viva                            |
-| asuka 定时（暂时停用）                                                           | `.cnb/workflows/build-asuka.yml` 的注释块                           | 仅手动触发                                      |
-| `web_trigger_build_<变体>`                                                       | `.cnb/workflows/build-<变体>.yml`                                   | 手动构建，可传 `version` / `<变体>_version`     |
-| `push`                                                                           | `.cnb/workflows/{sca,knowledge-base}.yml`                           | SCA 报告、知识库索引                            |
-| `pull_request`                                                                   | `.cnb/workflows/{code-review,cnb-sechook,code-security-config}.yml` | PR 评论、敏感信息统计、配置校验                 |
-| `tag_push` / `web_trigger_codewiki`                                              | `.cnb/workflows/codewiki.yml`                                       | Code Wiki                                       |
-| `tag_push`                                                                       | `.cnb/workflows/knowledge-base.yml`                                 | 知识库索引                                      |
-| `issue.open` / `issue.close` / `issue.reopen` / `issue.update` / `issue.comment` | `.cnb/workflows/knowledge-base.yml`                                 | 知识库同步 Issue                                |
+| 事件                                                                             | 定义位置                                                            | 产物 / 行为                                                   |
+|----------------------------------------------------------------------------------|---------------------------------------------------------------------|---------------------------------------------------------------|
+| `'crontab: 5 0 * * *'`                                                           | `.cnb/workflows/build-golang.yml` 的 `main`                         | 每天 00:05 构建 golang 基础镜像；不传 version                 |
+| `'crontab: 5 3 * * 1,3,5'`                                                       | `.cnb/workflows/build-fnpack.yml` 的 `main`                         | 每周一、三、五 03:05 构建 fnpack；使用 00:05 的基础镜像       |
+| `'crontab: 5 4 * * *'`                                                           | `.cnb/workflows/build-wails3.yml` 的 `main`                         | 每天 04:05 构建 wails3                                        |
+| `'crontab: 5 5 * * 1'`                                                           | `.cnb/workflows/build-wails2.yml` 的 `main`                         | 每周一 05:05 构建 wails2，见 [maintenance.md](maintenance.md) |
+| `'crontab: 5 6 * * 1,4'`                                                         | `.cnb/workflows/build-fyne.yml` 的 `main`                           | 每周一、四 06:05 构建 fyne                                    |
+| `'crontab: 5 7 * * *'`                                                           | `.cnb/workflows/build-mygo.yml` 的 `main`                           | 每天 07:05 构建 mygo                                          |
+| `'crontab: 5 8 * * 1'`                                                           | `.cnb/workflows/build-gio.yml` 的 `main`                            | 每周一 08:05 构建 gio                                         |
+| `'crontab: 5 9 * * *'`                                                           | `.cnb/workflows/build-nsgo.yml` 的 `main`                           | 每天 09:05 构建 nsgo                                          |
+| `'crontab: 5 10 * * *'`                                                          | `.cnb/workflows/build-viva.yml` 的 `main`                           | 每天 10:05 构建 viva                                          |
+| `'crontab: 5 11 * * 1'`                                                          | `.cnb/workflows/build-asuka.yml` 的 `main`                          | 每周一 11:05 构建 asuka                                       |
+| `web_trigger_build_<变体>`                                                       | `.cnb/workflows/build-<变体>.yml`                                   | 手动构建，可传 `version` / `<变体>_version`                   |
+| `push`                                                                           | `.cnb/workflows/{sca,knowledge-base}.yml`                           | SCA 报告、知识库索引                                          |
+| `pull_request`                                                                   | `.cnb/workflows/{code-review,cnb-sechook,code-security-config}.yml` | PR 评论、敏感信息统计、配置校验                               |
+| `tag_push` / `web_trigger_codewiki`                                              | `.cnb/workflows/codewiki.yml`                                       | Code Wiki                                                     |
+| `tag_push`                                                                       | `.cnb/workflows/knowledge-base.yml`                                 | 知识库索引                                                    |
+| `issue.open` / `issue.close` / `issue.reopen` / `issue.update` / `issue.comment` | `.cnb/workflows/knowledge-base.yml`                                 | 知识库同步 Issue                                              |
 
-定时任务按 00:05 的 golang、03:05 的 fnpack、04:05 的 wails3、06:05 的 fyne、07:05 的 mygo、08:05 的 gio、09:05 的 nsgo、10:05 的 viva 依次执行，第一段留 3 小时给基座；变体都要求 00:05 推好的 `<go 版本>` 标签已经存在。
+定时任务按 00:05 的 golang、03:05 的 fnpack、04:05 的 wails3、05:05 的 wails2、06:05 的 fyne、07:05 的 mygo、08:05 的 gio、09:05 的 nsgo、10:05 的 viva、11:05 的 asuka 依次执行，第一段留 3 小时给基座；变体都要求当天 00:05 推好的 `<go 版本>` 标签已经存在。其中 fnpack 只在周一/三/五、fyne 只在周一/四、wails2 / gio / asuka 只在周一执行。
 
 ### GitHub Actions
 

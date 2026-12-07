@@ -4,7 +4,7 @@
 
 在 [Golang 构建环境镜像](../golang/README.md) 之上做两件事：装 GTK3 / WebKit2GTK 4.1 开发包，再 `go install` 一份 `wails` CLI。用于在 CI / 容器里编译 [Wails v2](https://github.com/wailsapp/wails) 桌面应用（Linux 侧 webview 走 GTK3 + WebKit2GTK 4.1）。
 
-> **定时构建**：CNB 侧暂时停用，仅按需手动触发；GitHub 侧已恢复每日定时（公开仓库 Actions 免费），每天 05:05（北京）构建。两侧均保留手动触发方式，见 [维护 — 日常构建](../common/maintenance.md#日常构建)。
+> **定时构建**：CNB 侧每周一 05:05（Asia/Shanghai）构建一次；GitHub 侧每天 05:05（北京）构建。两侧均保留手动触发方式，见 [维护 — 日常构建](../common/maintenance.md#日常构建)。
 
 > **本目录的分工**：wails2 镜像 = 基座镜像 + GTK3/WebKit2GTK 4.1 + `wails` 二进制，所以这里只收 wails2 专属的内容（版本策略、build tag、构建用法、冒烟断言）。地址与标签见 [../common/tags.md](../common/tags.md)，元数据见 [../common/metadata.md](../common/metadata.md)，CI 与镜像关系见 [../common/ci.md](../common/ci.md) / [../common/images.md](../common/images.md)。文档与实现冲突时，以两份 `Dockerfile.wails2` 与两份 `build-wails2.sh` 为准。
 

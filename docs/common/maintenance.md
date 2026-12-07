@@ -2,10 +2,10 @@
 
 ## 日常构建
 
-- CNB：每天 00:05（Asia/Shanghai）构建 golang 基础镜像，03:05 构建 fnpack（与基座间隔 3 小时），之后依次是 04:05 wails3、06:05 fyne、07:05 mygo、08:05 gio、09:05 nsgo、10:05 viva；wails2 / asuka 定时暂时停用。
+- CNB：golang 基础镜像每天 00:05（Asia/Shanghai）、wails3 每天 04:05、mygo 每天 07:05、nsgo 每天 09:05、viva 每天 10:05；其余变体按周排：fnpack 周一/三/五 03:05（与基座间隔 3 小时）、wails2 周一 05:05、fyne 周一/四 06:05、gio 周一 08:05、asuka 周一 11:05。
 - GitHub：每天 00:05 UTC 构建 golang 基础镜像，03:05 UTC 构建 fnpack，之后依次是 04:05 UTC wails3、05:05 UTC wails2、06:05 UTC fyne、07:05 UTC mygo、08:05 UTC gio、09:05 UTC nsgo、10:05 UTC viva、11:05 UTC asuka。
 
-> **wails2 定时策略**：wails2 是旧版（Wails v2），仓库已有新版 wails3 镜像，但编译 Wails v2 项目仍需要它。CNB 侧定时暂时停用，改为按需手动触发（`.cnb/workflows/build-wails2.yml` 的 `main` 已注释）；GitHub 侧已恢复每日定时（公开仓库 Actions 免费），每天 05:05（北京）构建。已推送的 `.../wails2` 镜像、两份 `Dockerfile.wails2` 与两份 `build-wails2.sh` 全部保留。wails3 用的是 GTK4/WebKitGTK 6.0 + `wails3` CLI，wails2 用的是 GTK3/WebKit2GTK 4.1 + `wails` CLI（构建还要 `-tags webkit2_41`），两者不通用。
+> **wails2 定时策略**：wails2 是旧版（Wails v2），仓库已有新版 wails3 镜像，但编译 Wails v2 项目仍需要它。CNB 侧改为每周一 05:05（`.cnb/workflows/build-wails2.yml` 的 `main` 只保留 `crontab: 5 5 * * 1`）；GitHub 侧仍是每日定时（公开仓库 Actions 免费），每天 05:05（北京）构建。两侧均保留手动触发方式。已推送的 `.../wails2` 镜像、两份 `Dockerfile.wails2` 与两份 `build-wails2.sh` 全部保留。wails3 用的是 GTK4/WebKitGTK 6.0 + `wails3` CLI，wails2 用的是 GTK3/WebKit2GTK 4.1 + `wails` CLI（构建还要 `-tags webkit2_41`），两者不通用。
 
 `GO_VERSION` 默认是 `1`（`golang:1-trixie` 浮动标签），上游发布新 Go 后下一次构建会自动跟随；想钉版本时手动填 `version`，或直接改两份 Dockerfile 的 `GO_VERSION`。定时构建还会重新解析上游各工具的最新版本：版本变了才重建对应那一层，没变就全命中缓存（只拉基座、跑冒烟）。上游重新推送同一 tag 的基座（安全修复）时，digest 一变，apt 之后的层会全部重建，同样能吃到更新。
 
@@ -92,13 +92,13 @@ wails3 版本**不占标签**：`golang/wails3:<go 版本>` 永远是「该 Go �
 
 ## 升级 wails2
 
-**通常什么都不用做**：两份 `Dockerfile.wails2` 的 `WAILS2_VERSION` 默认是 `latest`，每次手动构建都会先用 `go list -m github.com/wailsapp/wails/v2@latest` 解析上游最新稳定 tag，再 `go install` 那个具体版本。CNB 侧上游发了新版不会自动进镜像（定时停用），需要时手动触发一次；GitHub 侧每日定时会跟随上游最新稳定版。解析出的版本号会写进元数据 `wails2_version` 与徽章。
+**通常什么都不用做**：两份 `Dockerfile.wails2` 的 `WAILS2_VERSION` 默认是 `latest`，每次手动构建都会先用 `go list -m github.com/wailsapp/wails/v2@latest` 解析上游最新稳定 tag，再 `go install` 那个具体版本。CNB 侧每周一 05:05 的定时构建会跟随一次上游最新稳定版，其余时间需要手动触发；GitHub 侧每日定时会跟随上游最新稳定版。解析出的版本号会写进元数据 `wails2_version` 与徽章。
 
 需要人工介入的两种情况与 wails3 相同：手动触发 `build-wails2` 并填 `wails2_version`（`v2.17.1` / `2.17.1` 都接受），或把两份 `Dockerfile.wails2` 的 `WAILS2_VERSION` 改成具体 tag。wails2 版本同样不占标签，复现某次产物请用元数据里的 `wails2_digest`。
 
 ## 升级 fyne
 
-**通常什么都不用做**：两份 `Dockerfile.fyne` 的 `FYNE_VERSION` 默认是 `latest`，每次定时构建都会先用 `go list -m fyne.io/tools@latest` 解析上游最新稳定 tag，再 `go install` 那个具体版本。上游发了新版，第二天（CNB 06:05 / GitHub 06:05 UTC）自动进镜像，版本号会写进元数据 `fyne_version` 与徽章。
+**通常什么都不用做**：两份 `Dockerfile.fyne` 的 `FYNE_VERSION` 默认是 `latest`，每次定时构建都会先用 `go list -m fyne.io/tools@latest` 解析上游最新稳定 tag，再 `go install` 那个具体版本。上游发了新版，下一次定时构建（CNB 周一/四 06:05 / GitHub 每天 06:05 UTC）就会自动进镜像，版本号会写进元数据 `fyne_version` 与徽章。
 
 > fyne CLI 的模块是 `fyne.io/tools`。上游把 `v1.26.0` / `v1.26.1` 标了 retract（误发），解析结果里出现它们时不要当成新版本。
 
