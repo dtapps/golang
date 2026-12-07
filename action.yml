@@ -538,8 +538,8 @@ runs:
 
     # 执行：同 Check Go，且有安装命令、缓存未命中或校验发现坏缓存
     - name: Install CLI
-      if: steps.commands.outputs.install != '' && (runner.os != 'Linux' || inputs.setup-only == 'true') &&
-        (steps.cli-cache.outputs.cache-hit != 'true' || steps.cli-verify.outputs.missing == 'true')
+      if: steps.commands.outputs.install != '' && (runner.os != 'Linux' || inputs.setup-only == 'true') && (steps.cli-cache.outputs.cache-hit
+        != 'true' || steps.cli-verify.outputs.missing == 'true')
       shell: ${{ inputs.native-shell }}
       working-directory: ${{ inputs.working-directory }}
       env:
