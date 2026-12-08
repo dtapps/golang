@@ -537,7 +537,7 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     got="$(go version | cut -d" " -f3 | sed "s/^go//")"
     [ "$got" = "$EXPECT_GO" ] || fail="$fail go-version($got)"
     # 基座工具链一个都不能少（这个镜像不是精简版，是 golang 基座 + nsgo 依赖）
-    for b in go node npm pnpm sqlc golangci-lint zip unzip pkg-config gcc Xvfb \
+    for b in go node npm pnpm sqlc golangci-lint tar gzip zip unzip pkg-config gcc Xvfb \
       gst-inspect-1.0 nsgo; do
       command -v "$b" >/dev/null 2>&1 || fail="$fail bin:$b"
     done

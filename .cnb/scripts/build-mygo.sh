@@ -665,7 +665,7 @@ if ! smoke_output="$(docker run --rm --platform "${PLATFORM}" \
     fail=""
     got="$(go version | cut -d" " -f3 | sed "s/^go//")"
     [ "$got" = "$EXPECT_GO" ] || fail="$fail go-version($got)"
-    for b in go node npm pnpm bun sqlc golangci-lint zip unzip pkg-config Xvfb; do
+    for b in go node npm pnpm bun sqlc golangci-lint tar gzip zip unzip pkg-config Xvfb; do
       command -v "$b" >/dev/null 2>&1 || fail="$fail bin:$b"
     done
     # 用户应用可能带 cgo 绑定，编译期要用这些 .pc 文件（GTK3 + WebKitGTK 4.1 +

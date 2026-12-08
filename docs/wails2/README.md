@@ -11,7 +11,7 @@
 ## 镜像里有什么
 
 - 基座：本仓库构建的 Golang 构建环境镜像（CI 按 `<go 版本>` 钉住当天刚推好的那份；Dockerfile 默认基座是官方 `golang:1-trixie`，只用于不依赖私有仓库的本地构建）
-- 继承基座全部内容：Go 工具链、UPX、nfpm、Node.js + npm + pnpm、edgeone / wrangler / esa-cli / hugo（部署 CLI）、sqlc / ent / golangci-lint / govulncheck / shfmt / dockerfmt / yamlfmt / gojq / sql-formatter / gotestsum / markdownfmt / jsonfmt / gocover-cobertura / gcov2lcov / task、gh / cnb、wixl、git / curl / make / jq / zip / unzip / pkg-config、`TZ=Asia/Shanghai` 与 `C.UTF-8`
+- 继承基座全部内容：Go 工具链、UPX、nfpm、Node.js + npm + pnpm、edgeone / wrangler / esa-cli / hugo（部署 CLI）、sqlc / ent / golangci-lint / govulncheck / shfmt / dockerfmt / yamlfmt / gojq / sql-formatter / gotestsum / markdownfmt / jsonfmt / gocover-cobertura / gcov2lcov / task、gh / cnb、wixl、git / curl / make / jq / tar / gzip / zip / unzip / pkg-config、`TZ=Asia/Shanghai` 与 `C.UTF-8`
 - 新增：`libgtk-3-dev`、`libwebkit2gtk-4.1-dev`，以及无头 / GL / WebKit TLS / 图标 / 字体 / 系统功能 / 文字渲染包 `xvfb`、`xauth`、`dbus-x11`、`libgl1`、`libgl1-mesa-dri`、`libglx-mesa0`、`libegl-mesa0`、`libnss3`、`libnspr4`、`glib-networking`、`librsvg2-common`、`libgdk-pixbuf-2.0-dev`、`adwaita-icon-theme`、`fonts-dejavu-core`、`libsecret-1-dev`、`libnotify-dev`、`libdbus-1-dev`、`libharfbuzz-dev`、`libpango1.0-dev`，以及 `/go/bin/wails`（`GOPATH=/go`，已在 `PATH` 里）。`pkg-config` 在基座里已装，这里再声明一次只是为了 `FROM` 上游 `golang` 单独构建本文件时也自洽（apt 幂等）
 
 后续的 `wails build` / `go build` / `go test` 都要 pkg-config 找到 `gtk+-3.0.pc` 与 `webkit2gtk-4.1.pc`，所以这些开发包必须留在镜像里、不做卸载——它们是这个镜像的用途本身。Dockerfile 装完立刻断言一次：
@@ -97,7 +97,7 @@ docker pull ghcr.io/dtapps/golang/wails2@sha256:<wails2_digest>
 
 构建脚本先等 `golang:<go 版本>` 就绪（等不到直接失败），再从它构建单架构；merge pipeline 合并多架构清单、跑冒烟、提升移动标签。冒烟断言：
 
-- `go version` 与基座一致；`go` / `node` / `pnpm` / `sqlc` / `golangci-lint` / `zip` / `unzip` / `pkg-config` 都在
+- `go version` 与基座一致；`go` / `node` / `pnpm` / `sqlc` / `golangci-lint` / `tar` / `gzip` / `zip` / `unzip` / `pkg-config` 都在
 - `pkg-config --exists gtk+-3.0` 与 `pkg-config --exists webkit2gtk-4.1` 都成立
 - `wails` 可执行，且 `go version -m <wails 二进制>` 里的 `mod github.com/wailsapp/wails/v2` 版本等于本次目标版本（回退 `latest` 时只验证可执行）
 - 基座里不该出现的 `fnpack` 依旧不存在

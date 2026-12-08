@@ -117,7 +117,7 @@ docker build -f .github/docker/Dockerfile.asuka \
   --build-arg GOLANG_IMAGE=golang:local -t golang-asuka:local .
 
 # 3. 冒烟
-docker run --rm golang:local sh -c 'go version; node -v; pnpm -v; sqlc version; gotestsum --version; upx --version; nfpm --version; command -v ent entc zip unzip pkg-config; date; date +%z'
+docker run --rm golang:local sh -c 'go version; node -v; pnpm -v; sqlc version; gotestsum --version; upx --version; nfpm --version; command -v ent entc tar gzip zip unzip pkg-config; date; date +%z'
 docker run --rm golang-fnpack:local sh -c 'go version; fnpack --help'
 docker run --rm golang-wails3:local sh -c 'go version; wails3 version; pkg-config --exists gtk4; pkg-config --exists webkitgtk-6.0'
 docker run --rm golang-wails2:local sh -c 'go version; wails version; pkg-config --exists gtk+-3.0; pkg-config --exists webkit2gtk-4.1'

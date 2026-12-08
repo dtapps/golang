@@ -12,7 +12,7 @@
 - 网站部署 CLI（npm 全局）：腾讯 EdgeOne Pages（`edgeone`）、Cloudflare Workers（`wrangler`）、阿里云 ESA（`esa-cli` / `esa`）；另有 Hugo（`hugo`，static site generator，官方 extended 二进制）
 - Go 工具：sqlc、ent/entc、golangci-lint、govulncheck、shfmt、dockerfmt、yamlfmt、gojq、sql-formatter、gotestsum、markdownfmt、jsonfmt、gocover-cobertura、gcov2lcov、task（go-task）
 - 平台 CLI：GitHub CLI（`gh`，官方二进制）与 CNB CLI（`cnb`，官方 npm 包 `@cnbcool/cnb-cli`，跑在镜像自带的 Node 上）；`CNB_API_ENDPOINT` 默认公有云端点
-- 基础命令：git、curl、make、jq、zip/unzip、pkg-config
+- 基础命令：git、curl、make、jq、tar/gzip、zip/unzip、pkg-config
 - 时区与语言：`TZ=Asia/Shanghai`、`LANG=C.UTF-8`、`LC_ALL=C.UTF-8`，并装了 `tzdata`（容器内 `date` 显示 CST，构建日志与产物时间戳统一北京时间）
 
 逐段解析见 [dockerfile.md](dockerfile.md)。

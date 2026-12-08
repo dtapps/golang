@@ -651,7 +651,7 @@ if ! smoke_output="$(docker run --rm --platform "${PLATFORM}" \
     got="$(go version | cut -d" " -f3 | sed "s/^go//")"
     [ "$got" = "$EXPECT_GO" ] || fail="$fail go-version($got)"
     # 基座工具链一个都不能少（这个镜像不是精简版，是 golang 基座 + viva 依赖）
-    for b in go node npm pnpm sqlc golangci-lint zip unzip pkg-config gcc Xvfb viva; do
+    for b in go node npm pnpm sqlc golangci-lint tar gzip zip unzip pkg-config gcc Xvfb viva; do
       command -v "$b" >/dev/null 2>&1 || fail="$fail bin:$b"
     done
     # viva 的 XCB / Vulkan / 文本渲染 / GTK3 / WebKit2GTK 4.1 运行依赖：这些 .pc

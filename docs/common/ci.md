@@ -154,7 +154,7 @@ merge 等两者就绪：合并成 golang/fnpack:<版本>
 ## 冒烟约定
 
 - 冒烟统一在 merge 阶段跑 amd64，用 `docker run` 起新容器，不受层缓存影响。
-- 每个变体先断言「继承成功」：`go version` 与基座一致，`go` / `node` / `pnpm` / `sqlc` / `golangci-lint` / `zip` / `unzip` / `pkg-config` 等仍在。
+- 每个变体先断言「继承成功」：`go version` 与基座一致，`go` / `node` / `pnpm` / `sqlc` / `golangci-lint` / `tar` / `gzip` / `zip` / `unzip` / `pkg-config` 等仍在。
 - 再断言「自己装上的东西」：`pkg-config --exists` / `ldconfig -p` / `gst-inspect-1.0` 等系统库检查，以及 `go version -m <二进制>` 读到的模块版本等于本次目标版本（回退 `latest` 时只验证可执行）。
 - 最后断言「不该出现的 CLI 不存在」：变体之间互不混装。
 - 基座额外断言 `date +%z` 为 `+0800`、运行时 git 放开逻辑、以及工具版本命令可执行。

@@ -705,7 +705,7 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     fail=""
     got="$(go version | cut -d" " -f3 | sed "s/^go//")"
     [ "$got" = "$EXPECT_GO" ] || fail="$fail go-version($got)"
-    for b in go node npm pnpm git curl make jq zip unzip pkg-config upx nfpm \
+    for b in go node npm pnpm git curl make jq tar gzip zip unzip pkg-config upx nfpm \
       goreleaser sqlc ent entc golangci-lint govulncheck shfmt dockerfmt yamlfmt gojq \
       sql-formatter gotestsum markdownfmt jsonfmt gocover-cobertura gcov2lcov task gh cnb wixl \
       edgeone wrangler esa-cli hugo; do

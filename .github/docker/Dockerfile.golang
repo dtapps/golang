@@ -156,6 +156,8 @@ RUN set -eu; \
     build-essential \
     libc6-dev \
     jq \
+    tar \
+    gzip \
     zip \
     unzip \
     pkg-config \

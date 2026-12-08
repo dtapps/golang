@@ -8,6 +8,7 @@ make,构建工具,执行项目中的 Makefile 自动化构建流程。,Golang �
 jq,JSON 处理,在 CI 脚本中解析和提取 JSON 数据（如 GitHub API 返回）。,Golang 基础
 zip", "unzip,压缩解压,处理 .zip 格式的资产（如 Windows 资源、前端打包产物）。,Golang 基础
 xz-utils", "zstd,压缩解压,处理 .tar.xz (Node.js/UPX) 和 .tar.zst 格式。,Golang 基础
+tar", "gzip,压缩解压,处理 .tar / .tar.gz / .tgz 归档（源码包与 Release 产物）。,Golang 基础
 tzdata,时区数据,配合 TZ 环境变量，确保 CI 日志和打包产物的时间戳正确。,Golang 基础
 bash", "coreutils 等,基础 Shell,findutils", "grep", "sed", "gawk 等，CI 脚本中处理文本和文件必备。,Golang 基础
 C/C++ 编译与底层库,,,

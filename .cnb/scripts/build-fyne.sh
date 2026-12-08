@@ -610,7 +610,7 @@ if ! smoke_output="$(docker run --rm --platform "${PLATFORM}" \
     fail=""
     got="$(go version | cut -d" " -f3 | sed "s/^go//")"
     [ "$got" = "$EXPECT_GO" ] || fail="$fail go-version($got)"
-    for b in go node pnpm sqlc golangci-lint zip unzip pkg-config; do
+    for b in go node pnpm sqlc golangci-lint tar gzip zip unzip pkg-config; do
       command -v "$b" >/dev/null 2>&1 || fail="$fail bin:$b"
     done
     # fyne build 依赖这些 .pc 文件（GL + X11 + Wayland），装包时断言过，

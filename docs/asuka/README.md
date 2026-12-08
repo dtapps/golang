@@ -11,7 +11,7 @@
 ## 镜像里有什么
 
 - 基座：本仓库构建的 Golang 构建环境镜像（CI 按 `<go 版本>` 钉住当天刚推好的那份；Dockerfile 默认基座是官方 `golang:1-trixie`，只用于不依赖私有仓库的本地构建）
-- 继承基座全部内容：Go 工具链、UPX、nfpm、Node.js + npm + pnpm、edgeone / wrangler / esa-cli / hugo（部署 CLI）、sqlc / ent / golangci-lint / govulncheck / shfmt / dockerfmt / yamlfmt / gojq / sql-formatter / gotestsum / markdownfmt / jsonfmt / gocover-cobertura / gcov2lcov / task、gh / cnb、wixl、git / curl / make / jq / zip / unzip / pkg-config、`TZ=Asia/Shanghai` 与 `C.UTF-8`
+- 继承基座全部内容：Go 工具链、UPX、nfpm、Node.js + npm + pnpm、edgeone / wrangler / esa-cli / hugo（部署 CLI）、sqlc / ent / golangci-lint / govulncheck / shfmt / dockerfmt / yamlfmt / gojq / sql-formatter / gotestsum / markdownfmt / jsonfmt / gocover-cobertura / gcov2lcov / task、gh / cnb、wixl、git / curl / make / jq / tar / gzip / zip / unzip / pkg-config、`TZ=Asia/Shanghai` 与 `C.UTF-8`
 - 新增系统包：`libgtk-4-dev`、`libadwaita-1-dev`、`libglib2.0-dev`、`libpango1.0-dev`、`libcairo2-dev`、`libfontconfig1-dev`、`libgdk-pixbuf-2.0-dev`、`libgraphene-1.0-dev`、`libepoxy-dev`，以及无头运行环境 `xvfb`、`xauth`、`dbus-x11`、`libgl1-mesa-dri`、`libglx-mesa0`、`libegl-mesa0`、`shared-mime-info`、`adwaita-icon-theme`、`fonts-dejavu-core`
 - 新增 CLI：`asuka`。优先用官方 Release 的 `asuka-linux-{x64,arm64}.tar.gz`，由基座里的 `install-tool` 下载装到 `/usr/local/bin/asuka`（CNB 侧走 `GITHUB_MIRROR` 镜像）；没有二进制或下载失败时回退 `go install github.com/egoist/asuka/cmd/asuka@${ASUKA_VERSION}`，落在 `/go/bin/asuka`。两个目录都在 `PATH` 里。
 
@@ -88,7 +88,7 @@ docker pull ghcr.io/dtapps/golang/asuka@sha256:<asuka_digest>
 
 ## 冒烟断言
 
-- `go version` 与基座一致；`go` / `node` / `pnpm` / `pkg-config` 等继承项都在
+- `go version` 与基座一致；`go` / `node` / `pnpm` / `tar` / `gzip` / `pkg-config` 等继承项都在
 - `pkg-config --exists gtk4` 与 `pkg-config --exists libadwaita-1` 都成立
 - `asuka` 可执行（`/usr/local/bin/asuka` 或回退的 `/go/bin/asuka`），`asuka --help` 能打出 usage（退出码 0）
 - `go version -m "$(command -v asuka)"` 里的 `github.com/egoist/asuka` 模块版本（去掉 `+dirty` 之类的后缀）等于本次目标版本（回退 `latest` 时只验证可执行）
