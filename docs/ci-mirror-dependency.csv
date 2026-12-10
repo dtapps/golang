@@ -26,6 +26,7 @@ rpm,RPM 打包工具,nfpm 打包 `.rpm` 必备，没有它 nfpm 无法生成 RPM
 file,文件类型检查,检查编译出的二进制文件架构（如确认是 x86_64 还是 arm64）。,Golang 基础
 patchelf", "chrpath,ELF 修改工具,修改 Linux 二进制的 RPATH（动态库搜索路径），AppImage 打包时常用。,Golang 基础
 wixl", "wixl-data,MSI 打包工具,在 Linux 下编译 Windows .msi 安装包（替代 Windows 下的 WiX）。,Golang 基础
+nsis,Windows 安装包打包,提供 makensis，在 Linux 上编译 Windows .exe 安装包；apt 安装,Wails3
 openssl,加密工具,生成证书、哈希校验等 CI 辅助操作。,Golang 基础
 libarchive-tools,归档工具,提供 bsdtar，支持处理各种复杂的压缩格式。,Golang 基础
 GUI 框架核心依赖 (GTK/WebKit),,,
@@ -65,7 +66,7 @@ libharfbuzz-dev,文字排版引擎,处理复杂的文字排版和字形渲染（
 libpango1.0-dev,文本布局与渲染,配合 HarfBuzz 进行文本的布局和渲染。,"Asuka, Mygo, Wails2, Wails3, Nsgo, Viva"
 主题、图标与字体,,,
 adwaita-icon-theme,默认图标主题,GTK 默认的图标主题，防止 GTK 应用启动时报“找不到图标”警告。,"Asuka, Mygo, Wails2, Wails3, Nsgo, Viva"
-gsettings-desktop-schemas,桌面设置 Schema,提供桌面环境的默认配置（如字体大小、主题），GTK 启动时读取。,"Mygo, Wails2, Wails3"
+gsettings-desktop-schemas,桌面设置 Schema,提供桌面环境的默认配置（如字体大小、主题），GTK 启动时读取。,Wails3
 fonts-dejavu-core,核心字体,提供基础英文字体，防止 CI 测试时文字渲染变成方块或崩溃。,"Asuka, Fyne, Gio, Mygo, Wails2, Wails3, Nsgo, Viva"
 GStreamer 媒体栈 (nsgo),,,
 libgstreamer1.0-dev,GStreamer 核心开发包,nsgo 的 WebKitGTK 6.0 媒体播放后端，编译期需要头文件。,"Nsgo"

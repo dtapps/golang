@@ -12,6 +12,7 @@ hugo,网站部署 CLI,Hugo 静态站点生成器；官方 extended 二进制（i
 upx,二进制压缩,压缩 ELF / PE 可执行文件；/usr/local/bin/upx，ARG UPX_VERSION,全部镜像（基座安装，变体继承）
 nfpm,Linux 包打包,纯 Go 生成 .deb / .rpm / .apk / .tar.gz；ARG NFPM_VERSION,全部镜像（基座安装，变体继承）
 wixl,Windows MSI 打包,msitools，在 Linux 上编译 .msi 安装包（替代 WiX）；apt 安装,全部镜像（基座安装，变体继承）
+nsis,Windows 安装包打包,makensis，在 Linux 上编译 .exe 安装包；apt 安装,Wails3 变体
 tar,归档打包,创建与展开 .tar 归档；apt 安装,全部镜像（基座安装，变体继承）
 gzip,压缩解压,处理 .gz / .tgz 压缩；apt 安装,全部镜像（基座安装，变体继承）
 file,文件类型检查,检查产物架构是 x86_64 还是 arm64；apt 安装,全部镜像（基座安装，变体继承）

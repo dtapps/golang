@@ -43,6 +43,8 @@ ARG IMAGE_SOURCE
 # 这些是使用镜像时也要用的编译依赖，必须留在镜像里，不能在构建末尾卸载。
 # 装完立刻用 pkg-config 验证 .pc 真的可解析：否则问题会以 cgo 报错的形式
 # 推迟到使用镜像的人身上。
+# nsis：提供 makensis，在 Linux 上编译 Windows 安装包。
+# gsettings-desktop-schemas：GTK 启动时读取的桌面设置 Schema。
 RUN export DEBIAN_FRONTEND=noninteractive; \
     apt_packages=" \
     pkg-config \
@@ -66,12 +68,14 @@ RUN export DEBIAN_FRONTEND=noninteractive; \
     librsvg2-common \
     libgdk-pixbuf-2.0-dev \
     adwaita-icon-theme \
+    gsettings-desktop-schemas \
     fonts-dejavu-core \
     libsecret-1-dev \
     libnotify-dev \
     libdbus-1-dev \
     libharfbuzz-dev \
-    libpango1.0-dev"; \
+    libpango1.0-dev \
+    nsis"; \
     apt-get update; \
     apt-get install -y --no-install-recommends ${apt_packages}; \
     rm -rf /var/lib/apt/lists/*; \

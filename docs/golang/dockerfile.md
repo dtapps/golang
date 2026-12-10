@@ -72,16 +72,18 @@ if [ -n "${NODE_MIRROR}" ]; then NODE_BASE="${NODE_MIRROR%/}/nodejs.org/dist"; e
 
 各镜像在核心开发包之外，还按下表统一补齐了打包、无头测试、运行期与桌面集成相关系统包（两侧 `Dockerfile.*` 的 `apt_packages` 清单一致；`gio` 的无头测试包原本已具备，不重复添加）：
 
-| 类别        | 包名                                                           | 适用镜像                            |
-|-------------|----------------------------------------------------------------|-------------------------------------|
-| 打包工具    | `file` `patchelf` `chrpath` `lintian` `rpm`                    | Golang 基础                         |
-| CI 无头测试 | `xvfb` `xauth` `dbus-x11`                                      | Fyne / Gio / Mygo / Wails2 / Wails3 |
-| GL 运行时   | `libgl1` `libgl1-mesa-dri` `libglx-mesa0` `libegl-mesa0`       | Fyne / Mygo / Wails2 / Wails3       |
-| WebKit TLS  | `libnss3` `libnspr4` `glib-networking`                         | Mygo / Wails2 / Wails3              |
-| 图标 / 图片 | `librsvg2-common` `libgdk-pixbuf-2.0-dev` `adwaita-icon-theme` | Mygo / Wails2 / Wails3              |
-| 字体        | `fonts-dejavu-core`                                            | Fyne / Mygo / Wails2 / Wails3       |
-| 系统功能    | `libsecret-1-dev` `libnotify-dev` `libdbus-1-dev`              | Mygo / Wails2 / Wails3              |
-| 文字渲染    | `libharfbuzz-dev` `libpango1.0-dev`                            | Mygo / Wails2 / Wails3              |
+| 类别            | 包名                                                           | 适用镜像                            |
+|-----------------|----------------------------------------------------------------|-------------------------------------|
+| 打包工具        | `file` `patchelf` `chrpath` `lintian` `rpm`                    | Golang 基础                         |
+| Windows 安装包  | `nsis`（`makensis`）                                           | Wails3                              |
+| 桌面设置 Schema | `gsettings-desktop-schemas`                                    | Wails3                              |
+| CI 无头测试     | `xvfb` `xauth` `dbus-x11`                                      | Fyne / Gio / Mygo / Wails2 / Wails3 |
+| GL 运行时       | `libgl1` `libgl1-mesa-dri` `libglx-mesa0` `libegl-mesa0`       | Fyne / Mygo / Wails2 / Wails3       |
+| WebKit TLS      | `libnss3` `libnspr4` `glib-networking`                         | Mygo / Wails2 / Wails3              |
+| 图标 / 图片     | `librsvg2-common` `libgdk-pixbuf-2.0-dev` `adwaita-icon-theme` | Mygo / Wails2 / Wails3              |
+| 字体            | `fonts-dejavu-core`                                            | Fyne / Mygo / Wails2 / Wails3       |
+| 系统功能        | `libsecret-1-dev` `libnotify-dev` `libdbus-1-dev`              | Mygo / Wails2 / Wails3              |
+| 文字渲染        | `libharfbuzz-dev` `libpango1.0-dev`                            | Mygo / Wails2 / Wails3              |
 
 ### 二进制优先，go install 兜底
 

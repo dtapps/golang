@@ -609,12 +609,14 @@ if ! smoke_output="$(docker run --rm --platform "${PLATFORM}" \
     fail=""
     got="$(go version | cut -d" " -f3 | sed "s/^go//")"
     [ "$got" = "$EXPECT_GO" ] || fail="$fail go-version($got)"
-    for b in go node pnpm sqlc golangci-lint tar gzip zip unzip pkg-config; do
+    for b in go node pnpm sqlc golangci-lint makensis tar gzip zip unzip pkg-config; do
       command -v "$b" >/dev/null 2>&1 || fail="$fail bin:$b"
     done
     # wails3 build 依赖这两个 .pc 文件，装包时断言过，这里再确认一次没被清理掉
     pkg-config --exists gtk4 || fail="$fail pkg:gtk4"
     pkg-config --exists webkitgtk-6.0 || fail="$fail pkg:webkitgtk-6.0"
+    # gsettings-desktop-schemas 是 GTK 启动要读的桌面 Schema
+    dpkg-query -W gsettings-desktop-schemas >/dev/null 2>&1 || fail="$fail pkg:gsettings-desktop-schemas"
     command -v wails3 >/dev/null 2>&1 || fail="$fail bin:wails3"
     # 版本直接读二进制里嵌入的模块信息：比解析 `wails3 version` 的输出格式可靠。
     # 缺了这一行说明 go install 装成了别的模块/版本。

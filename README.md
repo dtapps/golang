@@ -37,7 +37,7 @@
 - GitHub CLI（`gh`）与 CNB CLI（`cnb`）：官方二进制安装，`latest` 由 CI 构建前解析成具体版本
 - 基础命令：git、curl、make、jq、tar/gzip、zip/unzip、pkg-config
 - 时区与语言：`TZ=Asia/Shanghai`、`LANG`/`LC_ALL`=`C.UTF-8`，已装 `tzdata`
-- fnpack 镜像只多一个 `fnpack`；wails3 镜像多 GTK4/WebKitGTK 开发包与 `wails3` CLI；wails2 镜像多 GTK3/WebKit2GTK 4.1 开发包与 `wails` CLI；fyne 镜像多 OpenGL/X11/Wayland 开发包与 `fyne` CLI；mygo 镜像多 GTK3/WebKitGTK 4.1 开发包、无头运行库、`mygo` CLI 与 `bun`；gio 镜像多 EGL/GLES、X11、Wayland、Vulkan 开发包与无头运行库、`gogio` CLI（模块 `gioui.org/cmd`）；nsgo 镜像多 GTK4/WebKitGTK 6.0/GStreamer 开发包、无头运行库与 `nsgo` CLI；viva 镜像多 XCB/Vulkan、GTK3/WebKit2GTK 4.1 开发包、无头运行库与 `viva` CLI；asuka 镜像多 GTK4/libadwaita 开发包、无头运行库与 `asuka` CLI。十个镜像的工具链完全一致
+- fnpack 镜像只多一个 `fnpack`；wails3 镜像多 GTK4/WebKitGTK 开发包、`nsis`（`makensis`）、`gsettings-desktop-schemas` 与 `wails3` CLI；wails2 镜像多 GTK3/WebKit2GTK 4.1 开发包与 `wails` CLI；fyne 镜像多 OpenGL/X11/Wayland 开发包与 `fyne` CLI；mygo 镜像多 GTK3/WebKitGTK 4.1 开发包、无头运行库、`mygo` CLI 与 `bun`；gio 镜像多 EGL/GLES、X11、Wayland、Vulkan 开发包与无头运行库、`gogio` CLI（模块 `gioui.org/cmd`）；nsgo 镜像多 GTK4/WebKitGTK 6.0/GStreamer 开发包、无头运行库与 `nsgo` CLI；viva 镜像多 XCB/Vulkan、GTK3/WebKit2GTK 4.1 开发包、无头运行库与 `viva` CLI；asuka 镜像多 GTK4/libadwaita 开发包、无头运行库与 `asuka` CLI。十个镜像的工具链完全一致
 
 **十个镜像怎么选**
 

@@ -2,25 +2,25 @@
 
 十个镜像共用一套 Go 工具链，区别只在于各自多装的 CLI 与系统库。
 
-| 镜像            | 额外内容                                                         | 典型用途                                       |
-|-----------------|------------------------------------------------------------------|------------------------------------------------|
-| `golang`        | 无                                                               | Go 编译、golangci-lint、前端依赖、deb/rpm 打包 |
-| `golang/fnpack` | `fnpack`                                                         | 在上一行的基础上给 FnOS 打 `.fpk` 包           |
-| `golang/wails3` | GTK4/WebKitGTK 开发包 + `wails3` CLI                             | 在容器里编译 Wails v3 桌面应用                 |
-| `golang/wails2` | GTK3/WebKit2GTK 4.1 开发包 + `wails` CLI                         | 在容器里编译 Wails v2 桌面应用                 |
-| `golang/fyne`   | OpenGL/X11/Wayland 开发包 + `fyne` CLI                           | 在容器里编译 Fyne 桌面应用                     |
-| `golang/mygo`   | GTK3/WebKitGTK 4.1 开发包 + 无头运行库 + `mygo` CLI + `bun`      | 在容器里编译 MyGo 桌面应用                     |
-| `golang/gio`    | EGL/GLES、X11、Wayland、Vulkan 开发包 + 无头运行库 + `gogio` CLI | 在容器里用 cgo 编译 Gio 桌面应用               |
-| `golang/nsgo`   | GTK4/WebKitGTK 6.0/GStreamer 开发包 + 无头运行库 + `nsgo` CLI    | 在容器里编译 nsgo 桌面应用                     |
-| `golang/viva`   | XCB/Vulkan、GTK3/WebKit2GTK 4.1 开发包 + 无头运行库 + `viva` CLI | 在容器里编译 viva 桌面应用                     |
-| `golang/asuka`  | GTK4/libadwaita 开发包 + 无头运行库 + `asuka` CLI                | 在容器里编译 asuka 桌面应用                    |
+| 镜像            | 额外内容                                                                  | 典型用途                                       |
+|-----------------|---------------------------------------------------------------------------|------------------------------------------------|
+| `golang`        | 无                                                                        | Go 编译、golangci-lint、前端依赖、deb/rpm 打包 |
+| `golang/fnpack` | `fnpack`                                                                  | 在上一行的基础上给 FnOS 打 `.fpk` 包           |
+| `golang/wails3` | GTK4/WebKitGTK 开发包 + 桌面 Schema + `nsis`（`makensis`） + `wails3` CLI | 在容器里编译 Wails v3 桌面应用                 |
+| `golang/wails2` | GTK3/WebKit2GTK 4.1 开发包 + `wails` CLI                                  | 在容器里编译 Wails v2 桌面应用                 |
+| `golang/fyne`   | OpenGL/X11/Wayland 开发包 + `fyne` CLI                                    | 在容器里编译 Fyne 桌面应用                     |
+| `golang/mygo`   | GTK3/WebKitGTK 4.1 开发包 + 无头运行库 + `mygo` CLI + `bun`               | 在容器里编译 MyGo 桌面应用                     |
+| `golang/gio`    | EGL/GLES、X11、Wayland、Vulkan 开发包 + 无头运行库 + `gogio` CLI          | 在容器里用 cgo 编译 Gio 桌面应用               |
+| `golang/nsgo`   | GTK4/WebKitGTK 6.0/GStreamer 开发包 + 无头运行库 + `nsgo` CLI             | 在容器里编译 nsgo 桌面应用                     |
+| `golang/viva`   | XCB/Vulkan、GTK3/WebKit2GTK 4.1 开发包 + 无头运行库 + `viva` CLI          | 在容器里编译 viva 桌面应用                     |
+| `golang/asuka`  | GTK4/libadwaita 开发包 + 无头运行库 + `asuka` CLI                         | 在容器里编译 asuka 桌面应用                    |
 
 同一 `<go 版本>` 下：
 
 ```text
 golang:1.27.3        = 基座 + 全部工具链
 golang/fnpack:1.27.3 = golang:1.27.3 + fnpack
-golang/wails3:1.27.3 = golang:1.27.3 + GTK4/WebKitGTK + wails3
+golang/wails3:1.27.3 = golang:1.27.3 + GTK4/WebKitGTK + 桌面 Schema + nsis + wails3
 golang/wails2:1.27.3 = golang:1.27.3 + GTK3/WebKit2GTK 4.1 + wails
 golang/fyne:1.27.3   = golang:1.27.3 + OpenGL/X11/Wayland + fyne
 golang/mygo:1.27.3   = golang:1.27.3 + GTK3/WebKitGTK 4.1 + 无头运行库 + mygo + bun
