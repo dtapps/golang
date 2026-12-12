@@ -135,6 +135,7 @@ viva：解析版本（viva 版本）→ 登录 → buildx 自检 → 等待基�
 症状：日志里出现「无法解析 wails3 最新版本…回退 latest」，元数据 `wails3_version` 是 `latest`。
 
 - 解析用 `go list -m github.com/wailsapp/wails/v3@latest`，走基座 Dockerfile 的 `GOPROXY`。CNB 侧按腾讯 → goproxy.cn → goproxy.io → direct 依次回退，主源 5xx / 超时会自动换源；GitHub 侧走 `proxy.golang.org`，网络不通时同样会失败。只有全部源都失败才需等下一次定时任务，或手动触发并显式填 `wails3_version`。
+- `wails3-wake-cli` 同理：解析命令是 `go list -m cnb.cool/dtapp/wails3-wake@latest`，回退时元数据 `wails3_wake_version` 记为 `latest`，要钉版本改两份 `Dockerfile.wails3` 的 `ARG WAILS3_WAKE_VERSION`。
 - 回退不会阻断构建，但层缓存会失效（缓存键永远等于 `latest`），且冒烟只验证 `wails3` 可执行、不比对版本。
 
 ### wails3 冒烟报 `wails3-version(...)`

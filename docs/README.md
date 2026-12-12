@@ -6,7 +6,7 @@
 |--------------------------|--------------------------------|---------------------------------------------------------------------------|
 | Golang 构建环境          | `ghcr.io/dtapps/golang`        | Go + UPX + nfpm + Node + Go 工具                                          |
 | Golang 构建环境 + fnpack | `ghcr.io/dtapps/golang/fnpack` | 上面的镜像 + `fnpack`                                                     |
-| Golang 构建环境 + wails3 | `ghcr.io/dtapps/golang/wails3` | 上面的镜像 + GTK4/WebKitGTK + `wails3` CLI                                |
+| Golang 构建环境 + wails3 | `ghcr.io/dtapps/golang/wails3` | 上面的镜像 + GTK4/WebKitGTK + `wails3` / `wails3-wake-cli`                |
 | Golang 构建环境 + wails2 | `ghcr.io/dtapps/golang/wails2` | 上面的镜像 + GTK3/WebKit2GTK 4.1 + `wails` CLI                            |
 | Golang 构建环境 + fyne   | `ghcr.io/dtapps/golang/fyne`   | 上面的镜像 + OpenGL/X11/Wayland + `fyne` CLI                              |
 | Golang 构建环境 + mygo   | `ghcr.io/dtapps/golang/mygo`   | 上面的镜像 + GTK3/WebKitGTK 4.1 + 无头运行库 + `mygo` CLI + `bun`         |
@@ -57,11 +57,11 @@
 
 按功能分类拆成三份 CSV，列定义与 [ci-mirror-dependency.csv](ci-mirror-dependency.csv) 一致（工具名 / 功能分类 / 具体作用 / 适用镜像）：
 
-| 文件                                                   | 内容                                                                                                                                        |
-|--------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|
-| [cli-per-image.csv](cli-per-image.csv)                 | 十个镜像**各自独有**的 CLI：`fnpack` / `fyne` / `gogio` / `mygo` / `bun` / `nsgo` / `viva` / `asuka` / `wails` / `wails3`，以及对应版本变量 |
-| [cli-go-toolchain.csv](cli-go-toolchain.csv)           | 基座安装的 Go 工具链 CLI（sqlc / ent / golangci-lint / gotestsum 等），全部镜像继承                                                         |
-| [cli-runtime-packaging.csv](cli-runtime-packaging.csv) | Go / Node 运行时与打包分发 CLI（upx / nfpm / wixl / lintian / rpm 等），全部镜像继承                                                        |
+| 文件                                                   | 内容                                                                                                                                                            |
+|--------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [cli-per-image.csv](cli-per-image.csv)                 | 十个镜像**各自独有**的 CLI：`fnpack` / `fyne` / `gogio` / `mygo` / `bun` / `nsgo` / `viva` / `asuka` / `wails` / `wails3` / `wails3-wake-cli`，以及对应版本变量 |
+| [cli-go-toolchain.csv](cli-go-toolchain.csv)           | 基座安装的 Go 工具链 CLI（sqlc / ent / golangci-lint / gotestsum 等），全部镜像继承                                                                             |
+| [cli-runtime-packaging.csv](cli-runtime-packaging.csv) | Go / Node 运行时与打包分发 CLI（upx / nfpm / wixl / lintian / rpm 等），全部镜像继承                                                                            |
 
 九个变体镜像都是在 Golang 基础镜像之上 `FROM` 出来的，所以后两份表里的工具在**全部十个镜像**里都有；第一份表里的 CLI 只在对应镜像存在，互不混装。系统包（apt）清单见 [ci-mirror-dependency.csv](ci-mirror-dependency.csv)。
 

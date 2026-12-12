@@ -204,7 +204,7 @@ action 第一步按 framework 生成三组命令，**Linux 与原生分支共用
 
 ### wails3
 
-- 镜像：`ghcr.io/dtapps/golang/wails3`（GTK4 / WebKitGTK 6.0 + `wails3` CLI）
+- 镜像：`ghcr.io/dtapps/golang/wails3`（GTK4 / WebKitGTK 6.0 + `wails3` / `wails3-wake-cli`）
 - setup-only：装 `wails3`（pin `WAILS3_CLI_PIN`）
 - 构建走 Taskfile，官方两个入口：`wails3 task <name>`（CLI 内嵌 runner）或裸 `task <name>`。Linux 镜像已自带 go-task；macOS / Windows 想用裸入口就传 `tools: task`（任何 framework 都适用，版本由 `TASK_CLI_PIN` 控制）
 - 后续自己 `wails3 build` / `wails3 package`，或 `task build` / `task dev` 等 Taskfile 任务

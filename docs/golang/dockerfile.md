@@ -189,17 +189,17 @@ FROM ${GOLANG_IMAGE}
 
 各变体的包清单、断言与取舍理由写在各自 README，这里只列版本变量与入口：
 
-| 变体   | 版本变量                       | 专属文档                                           |
-|--------|--------------------------------|----------------------------------------------------|
-| fnpack | `FNPACK_VERSION`               | [../fnpack/dockerfile.md](../fnpack/dockerfile.md) |
-| wails3 | `WAILS3_VERSION`               | [../wails3/README.md](../wails3/README.md)         |
-| wails2 | `WAILS2_VERSION`               | [../wails2/README.md](../wails2/README.md)         |
-| fyne   | `FYNE_VERSION`                 | [../fyne/README.md](../fyne/README.md)             |
-| mygo   | `MYGO_VERSION` / `BUN_VERSION` | [../mygo/README.md](../mygo/README.md)             |
-| gio    | `GIO_VERSION`                  | [../gio/README.md](../gio/README.md)               |
-| nsgo   | `NSGO_VERSION`                 | [../nsgo/README.md](../nsgo/README.md)             |
-| viva   | `VIVA_VERSION`                 | [../viva/README.md](../viva/README.md)             |
-| asuka  | `ASUKA_VERSION`                | [../asuka/README.md](../asuka/README.md)           |
+| 变体   | 版本变量                                 | 专属文档                                           |
+|--------|------------------------------------------|----------------------------------------------------|
+| fnpack | `FNPACK_VERSION`                         | [../fnpack/dockerfile.md](../fnpack/dockerfile.md) |
+| wails3 | `WAILS3_VERSION` / `WAILS3_WAKE_VERSION` | [../wails3/README.md](../wails3/README.md)         |
+| wails2 | `WAILS2_VERSION`                         | [../wails2/README.md](../wails2/README.md)         |
+| fyne   | `FYNE_VERSION`                           | [../fyne/README.md](../fyne/README.md)             |
+| mygo   | `MYGO_VERSION` / `BUN_VERSION`           | [../mygo/README.md](../mygo/README.md)             |
+| gio    | `GIO_VERSION`                            | [../gio/README.md](../gio/README.md)               |
+| nsgo   | `NSGO_VERSION`                           | [../nsgo/README.md](../nsgo/README.md)             |
+| viva   | `VIVA_VERSION`                           | [../viva/README.md](../viva/README.md)             |
+| asuka  | `ASUKA_VERSION`                          | [../asuka/README.md](../asuka/README.md)           |
 
 只在这几个文件里才有的特殊处理：
 
@@ -217,6 +217,7 @@ FROM ${GOLANG_IMAGE}
 | 某个工具版本       | 两份 `Dockerfile.golang` 的对应 `ARG`（默认 `latest` = 自动追新）                                                                                                                                                                           |
 | fnpack 版本        | 两份 `Dockerfile.fnpack` 的 `FNPACK_VERSION`（默认值，可被手动触发的 `fnpack_version` 覆盖）                                                                                                                                                |
 | wails3 版本        | 两份 `Dockerfile.wails3` 的 `WAILS3_VERSION`（默认 `latest`，可被 `wails3_version` 覆盖）                                                                                                                                                   |
+| wails3-wake 版本   | 两份 `Dockerfile.wails3` 的 `WAILS3_WAKE_VERSION`（默认 `latest`，没有按钮输入，脚本按 `go list -m cnb.cool/dtapp/wails3-wake@latest` 解析）                                                                                                |
 | wails2 版本        | 两份 `Dockerfile.wails2` 的 `WAILS2_VERSION`（默认 `latest`，可被 `wails2_version` 覆盖）                                                                                                                                                   |
 | fyne 版本          | 两份 `Dockerfile.fyne` 的 `FYNE_VERSION`（默认 `latest`，可被 `fyne_version` 覆盖）                                                                                                                                                         |
 | mygo 版本          | 两份 `Dockerfile.mygo` 的 `MYGO_VERSION`（默认 `latest`，可被 `mygo_version` 覆盖）                                                                                                                                                         |

@@ -10,3 +10,4 @@ viva,viva CLI,编译 viva 桌面应用；官方 release 的 viva_v<ver>_linux_{a
 asuka,asuka CLI,编译 asuka 桌面应用；官方 release 的 asuka-linux-{x64,arm64}.tar.gz 装到 /usr/local/bin，失败回退 go install 到 /go/bin，ARG ASUKA_VERSION（有 version 子命令但源码编译打印 dev，冒烟用 --help）,Golang 基础 + asuka
 wails,Wails v2 CLI,编译 Wails v2 应用；/go/bin/wails，go install wailsapp/wails/v2，ARG WAILS2_VERSION,Golang 基础 + wails2
 wails3,Wails v3 CLI,编译 Wails v3 应用；/go/bin/wails3，go install wailsapp/wails/v3，ARG WAILS3_VERSION,Golang 基础 + wails3
+wails3-wake-cli,Wails v3 配置 CLI,读写 wails.yaml（按 key 取值与动态写入，保留注释与顺序）；/go/bin/wails3-wake-cli，go install cnb.cool/dtapp/wails3-wake，ARG WAILS3_WAKE_VERSION（默认 latest，可解析到 v1.0.0-beta.x 预发布）,Golang 基础 + wails3

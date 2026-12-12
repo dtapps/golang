@@ -81,7 +81,7 @@ fork 后自动推到 `ghcr.io/<你的账号>/golang`，rename 仓库也不需要
 - `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-wails3.sh`（`STAGE=merge`）→ Step Summary → artifact
 - 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍）
 
-`wails3_version` 留空时脚本先 `go list -m github.com/wailsapp/wails/v3@latest` 解析最新稳定 tag（如 `v3.1.0`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析（层缓存随之失效）。策略细节见 [wails3/README.md](wails3/README.md#wails3-版本策略)。
+`wails3_version` 留空时脚本先 `go list -m github.com/wailsapp/wails/v3@latest` 解析最新稳定 tag（如 `v3.1.0`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析（层缓存随之失效）。`wails3-wake-cli` 没有输入，脚本读 Dockerfile 的 `ARG WAILS3_WAKE_VERSION`（默认 `latest`）后用 `go list -m cnb.cool/dtapp/wails3-wake@latest` 解析成具体 tag。策略细节见 [wails3/README.md](wails3/README.md#wails3-版本策略)。
 
 `build-fnpack` / `build-wails3` / `build-wails2` / `build-fyne` / `build-mygo` / `build-gio` / `build-nsgo` / `build-viva` 启动后都会最多等 5 分钟，让 `<go 版本>` 标签在 registry 里可读；仍然不存在就报错退出，不会自己重复安装一遍工具链。
 

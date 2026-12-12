@@ -37,7 +37,7 @@
 - GitHub CLI（`gh`）与 CNB CLI（`cnb`）：官方二进制安装，`latest` 由 CI 构建前解析成具体版本
 - 基础命令：git、curl、make、jq、tar/gzip、zip/unzip、pkg-config
 - 时区与语言：`TZ=Asia/Shanghai`、`LANG`/`LC_ALL`=`C.UTF-8`，已装 `tzdata`
-- fnpack 镜像只多一个 `fnpack`；wails3 镜像多 GTK4/WebKitGTK 开发包、`nsis`（`makensis`）、`gsettings-desktop-schemas` 与 `wails3` CLI；wails2 镜像多 GTK3/WebKit2GTK 4.1 开发包与 `wails` CLI；fyne 镜像多 OpenGL/X11/Wayland 开发包与 `fyne` CLI；mygo 镜像多 GTK3/WebKitGTK 4.1 开发包、无头运行库、`mygo` CLI 与 `bun`；gio 镜像多 EGL/GLES、X11、Wayland、Vulkan 开发包与无头运行库、`gogio` CLI（模块 `gioui.org/cmd`）；nsgo 镜像多 GTK4/WebKitGTK 6.0/GStreamer 开发包、无头运行库与 `nsgo` CLI；viva 镜像多 XCB/Vulkan、GTK3/WebKit2GTK 4.1 开发包、无头运行库与 `viva` CLI；asuka 镜像多 GTK4/libadwaita 开发包、无头运行库与 `asuka` CLI。十个镜像的工具链完全一致
+- fnpack 镜像只多一个 `fnpack`；wails3 镜像多 GTK4/WebKitGTK 开发包、`nsis`（`makensis`）、`gsettings-desktop-schemas`、`wails3` CLI 与 `wails3-wake-cli`（读写 `wails.yaml`）；wails2 镜像多 GTK3/WebKit2GTK 4.1 开发包与 `wails` CLI；fyne 镜像多 OpenGL/X11/Wayland 开发包与 `fyne` CLI；mygo 镜像多 GTK3/WebKitGTK 4.1 开发包、无头运行库、`mygo` CLI 与 `bun`；gio 镜像多 EGL/GLES、X11、Wayland、Vulkan 开发包与无头运行库、`gogio` CLI（模块 `gioui.org/cmd`）；nsgo 镜像多 GTK4/WebKitGTK 6.0/GStreamer 开发包、无头运行库与 `nsgo` CLI；viva 镜像多 XCB/Vulkan、GTK3/WebKit2GTK 4.1 开发包、无头运行库与 `viva` CLI；asuka 镜像多 GTK4/libadwaita 开发包、无头运行库与 `asuka` CLI。十个镜像的工具链完全一致
 
 **十个镜像怎么选**
 
@@ -67,6 +67,7 @@ docker run --rm ghcr.io/dtapps/golang/fnpack:latest fnpack --help
 # 带 wails3 的版本
 docker run --rm docker.cnb.cool/dtapp/golang/wails3:latest wails3 version
 docker run --rm ghcr.io/dtapps/golang/wails3:latest wails3 version
+docker run --rm ghcr.io/dtapps/golang/wails3:latest wails3-wake-cli --version
 
 # 带 wails2 的版本（构建应用时加 -tags webkit2_41）
 docker run --rm docker.cnb.cool/dtapp/golang/wails2:latest wails version
@@ -121,7 +122,7 @@ FROM ghcr.io/dtapps/golang:latest
 ├── docker/
 │   ├── Dockerfile.golang           # golang 基础镜像（不含 fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka）
 │   ├── Dockerfile.fnpack           # 在 golang 镜像上加 fnpack
-│   ├── Dockerfile.wails3           # 在 golang 镜像上加 GTK4/WebKitGTK + wails3
+│   ├── Dockerfile.wails3           # 在 golang 镜像上加 GTK4/WebKitGTK + wails3 + wails3-wake
 │   ├── Dockerfile.wails2           # 在 golang 镜像上加 GTK3/WebKit2GTK 4.1 + wails
 │   ├── Dockerfile.fyne             # 在 golang 镜像上加 OpenGL/X11/Wayland + fyne
 │   ├── Dockerfile.mygo             # 在 golang 镜像上加 GTK3/WebKitGTK 4.1 + 无头运行库 + mygo + bun
@@ -200,7 +201,7 @@ GitHub 的 Dockerfile 直连官方源（Go / APT / npm / 下载源都不设镜�
 - CI 启用 buildx 层缓存（按架构 `<镜像>:buildcache-<arch>`）：工具版本在构建前解析成具体版本号，上游没发新版时构建只拉基座、跑冒烟。需要一次干净的全量重建时设 `CACHE=off`，见 [docs/golang/build.md](docs/golang/build.md#缓存)。
 - 标签是对外契约：`<go 版本>` / `<major.minor>` / `latest`，外加 `<go 版本>-linux-{amd64,arm64}`。标签每天可能被同名覆盖，固定产物请用元数据里的 digest。
 - fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 镜像永远基于同版本的 golang 基础镜像构建；基础镜像的 `latest` / `<minor>` 没跟上时，各变体都不会单独提升这两个标签。
-- 变体 CLI 的版本跟随上游最新：wails3 的 `WAILS3_VERSION`、wails2 的 `WAILS2_VERSION`、fyne 的 `FYNE_VERSION`、mygo 的 `MYGO_VERSION`、gio 的 `GIO_VERSION`、nsgo 的 `NSGO_VERSION`、viva 的 `VIVA_VERSION` 与 asuka 的 `ASUKA_VERSION` 默认都是 `latest`，CI 构建前用 `go list -m` 解析成具体版本再传进 `--build-arg`（层缓存才跟得上版本；nsgo 上游无 tag，解析结果是伪版本）；mygo 镜像里的 `bun` 走 `BUN_VERSION`，构建前用 `npm view bun version` 解析；fnpack 上游没有 latest 接口，`FNPACK_VERSION` 是具体版本号（当前 `1.3.4`）。实际安装的版本记录在元数据 `fnpack_version` / `wails3_version` / `wails2_version` / `fyne_version` / `mygo_version` / `bun_version` / `gio_version` / `nsgo_version` / `viva_version` / `asuka_version`，不占标签。
+- 变体 CLI 的版本跟随上游最新：wails3 的 `WAILS3_VERSION`、wails3-wake 的 `WAILS3_WAKE_VERSION`、wails2 的 `WAILS2_VERSION`、fyne 的 `FYNE_VERSION`、mygo 的 `MYGO_VERSION`、gio 的 `GIO_VERSION`、nsgo 的 `NSGO_VERSION`、viva 的 `VIVA_VERSION` 与 asuka 的 `ASUKA_VERSION` 默认都是 `latest`，CI 构建前用 `go list -m` 解析成具体版本再传进 `--build-arg`（层缓存才跟得上版本；nsgo 上游无 tag，解析结果是伪版本）；mygo 镜像里的 `bun` 走 `BUN_VERSION`，构建前用 `npm view bun version` 解析；fnpack 上游没有 latest 接口，`FNPACK_VERSION` 是具体版本号（当前 `1.3.4`）。实际安装的版本记录在元数据 `fnpack_version` / `wails3_version` / `wails3_wake_version` / `wails2_version` / `fyne_version` / `mygo_version` / `bun_version` / `gio_version` / `nsgo_version` / `viva_version` / `asuka_version`，不占标签。
 - wails2 镜像装的是 WebKit2GTK 4.1，编译应用时要加 `-tags webkit2_41`，见 [docs/wails2/](docs/wails2/README.md)。
 - fyne 镜像装的是 OpenGL/X11/Wayland 开发包与 `fyne` CLI，编译应用直接 `fyne build` / `fyne package`，见 [docs/fyne/](docs/fyne/README.md)。
 - mygo 镜像装的是 GTK3/WebKitGTK 4.1 开发包、无头运行库、`mygo` CLI 与 `bun`；mygo 的 Linux 后端纯 Go（运行期 `dlopen` GTK3），编译应用不需要 build tag，见 [docs/mygo/](docs/mygo/README.md)。

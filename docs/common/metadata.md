@@ -22,74 +22,75 @@
 
 ## 键
 
-| 键                   | 含义                                          |
-|----------------------|-----------------------------------------------|
-| `golang_image`       | golang 镜像全名                               |
-| `golang_digest`      | golang manifest list digest                   |
-| `golang_size`        | amd64 压缩体积                                |
-| `golang_size_arm64`  | arm64 压缩体积                                |
-| `fnpack_image`       | fnpack 镜像全名                               |
-| `fnpack_digest`      | fnpack manifest list digest                   |
-| `fnpack_size`        | amd64 压缩体积                                |
-| `fnpack_size_arm64`  | arm64 压缩体积                                |
-| `fnpack_version`     | 本次安装的 fnpack 版本                        |
-| `wails3_image`       | wails3 镜像全名                               |
-| `wails3_digest`      | wails3 manifest list digest                   |
-| `wails3_size`        | amd64 压缩体积                                |
-| `wails3_size_arm64`  | arm64 压缩体积                                |
-| `wails3_version`     | 本次安装的 wails3 CLI 版本（如 `v3.1.0`）     |
-| `fyne_image`         | fyne 镜像全名                                 |
-| `fyne_digest`        | fyne manifest list digest                     |
-| `fyne_digest_short`  | fyne digest 前 12 位（徽章用）                |
-| `fyne_size`          | amd64 压缩体积                                |
-| `fyne_size_arm64`    | arm64 压缩体积                                |
-| `fyne_version`       | 本次安装的 fyne CLI 版本（如 `v1.7.4`）       |
-| `mygo_image`         | mygo 镜像全名                                 |
-| `mygo_digest`        | mygo manifest list digest                     |
-| `mygo_digest_short`  | mygo digest 前 12 位（徽章用）                |
-| `mygo_size`          | amd64 压缩体积                                |
-| `mygo_size_arm64`    | arm64 压缩体积                                |
-| `mygo_version`       | 本次安装的 mygo CLI 版本（如 `v0.8.1`）       |
-| `bun_version`        | 本次安装的 bun 版本（如 `1.4.4`）             |
-| `gio_image`          | gio 镜像全名                                  |
-| `gio_digest`         | gio manifest list digest                      |
-| `gio_digest_short`   | gio digest 前 12 位（徽章用）                 |
-| `gio_size`           | amd64 压缩体积                                |
-| `gio_size_arm64`     | arm64 压缩体积                                |
-| `gio_version`        | 本次安装的 gogio CLI 版本（如 `v0.10.3`）     |
-| `nsgo_image`         | nsgo 镜像全名                                 |
-| `nsgo_digest`        | nsgo manifest list digest                     |
-| `nsgo_digest_short`  | nsgo digest 前 12 位（徽章用）                |
-| `nsgo_size`          | amd64 压缩体积                                |
-| `nsgo_size_arm64`    | arm64 压缩体积                                |
-| `nsgo_version`       | 本次安装的 nsgo CLI 版本（无 tag 时为伪版本） |
-| `viva_image`         | viva 镜像全名                                 |
-| `viva_digest`        | viva manifest list digest                     |
-| `viva_digest_short`  | viva digest 前 12 位（徽章用）                |
-| `viva_size`          | amd64 压缩体积                                |
-| `viva_size_arm64`    | arm64 压缩体积                                |
-| `viva_version`       | 本次安装的 viva CLI 版本（如 `v0.6.4`）       |
-| `image_version`      | 解析出的 Go 版本（与 `<go 版本>` 标签一致）   |
-| `golang_version`     | 同上                                          |
-| `base_image`         | golang 元数据：上游 `golang:<版本>-<代号>`    |
-| `base_digest`        | golang 元数据：上游基座 digest                |
-| `fnpack_base_image`  | fnpack 元数据：本次使用的基础镜像引用         |
-| `fnpack_base_digest` | fnpack 元数据：基础镜像 digest                |
-| `wails3_base_image`  | wails3 元数据：本次使用的基础镜像引用         |
-| `wails3_base_digest` | wails3 元数据：基础镜像 digest                |
-| `fyne_base_image`    | fyne 元数据：本次使用的基础镜像引用           |
-| `fyne_base_digest`   | fyne 元数据：基础镜像 digest                  |
-| `mygo_base_image`    | mygo 元数据：本次使用的基础镜像引用           |
-| `mygo_base_digest`   | mygo 元数据：基础镜像 digest                  |
-| `gio_base_image`     | gio 元数据：本次使用的基础镜像引用            |
-| `gio_base_digest`    | gio 元数据：基础镜像 digest                   |
-| `nsgo_base_image`    | nsgo 元数据：本次使用的基础镜像引用           |
-| `nsgo_base_digest`   | nsgo 元数据：基础镜像 digest                  |
-| `viva_base_image`    | viva 元数据：本次使用的基础镜像引用           |
-| `viva_base_digest`   | viva 元数据：基础镜像 digest                  |
-| `built_at`           | 本次构建时间                                  |
-| `source_date`        | 最后一次提交时间                              |
-| `revision`           | 提交 SHA                                      |
+| 键                    | 含义                                                  |
+|-----------------------|-------------------------------------------------------|
+| `golang_image`        | golang 镜像全名                                       |
+| `golang_digest`       | golang manifest list digest                           |
+| `golang_size`         | amd64 压缩体积                                        |
+| `golang_size_arm64`   | arm64 压缩体积                                        |
+| `fnpack_image`        | fnpack 镜像全名                                       |
+| `fnpack_digest`       | fnpack manifest list digest                           |
+| `fnpack_size`         | amd64 压缩体积                                        |
+| `fnpack_size_arm64`   | arm64 压缩体积                                        |
+| `fnpack_version`      | 本次安装的 fnpack 版本                                |
+| `wails3_image`        | wails3 镜像全名                                       |
+| `wails3_digest`       | wails3 manifest list digest                           |
+| `wails3_size`         | amd64 压缩体积                                        |
+| `wails3_size_arm64`   | arm64 压缩体积                                        |
+| `wails3_version`      | 本次安装的 wails3 CLI 版本（如 `v3.1.0`）             |
+| `wails3_wake_version` | 本次安装的 wails3-wake-cli 版本（如 `v1.0.0-beta.3`） |
+| `fyne_image`          | fyne 镜像全名                                         |
+| `fyne_digest`         | fyne manifest list digest                             |
+| `fyne_digest_short`   | fyne digest 前 12 位（徽章用）                        |
+| `fyne_size`           | amd64 压缩体积                                        |
+| `fyne_size_arm64`     | arm64 压缩体积                                        |
+| `fyne_version`        | 本次安装的 fyne CLI 版本（如 `v1.7.4`）               |
+| `mygo_image`          | mygo 镜像全名                                         |
+| `mygo_digest`         | mygo manifest list digest                             |
+| `mygo_digest_short`   | mygo digest 前 12 位（徽章用）                        |
+| `mygo_size`           | amd64 压缩体积                                        |
+| `mygo_size_arm64`     | arm64 压缩体积                                        |
+| `mygo_version`        | 本次安装的 mygo CLI 版本（如 `v0.8.1`）               |
+| `bun_version`         | 本次安装的 bun 版本（如 `1.4.4`）                     |
+| `gio_image`           | gio 镜像全名                                          |
+| `gio_digest`          | gio manifest list digest                              |
+| `gio_digest_short`    | gio digest 前 12 位（徽章用）                         |
+| `gio_size`            | amd64 压缩体积                                        |
+| `gio_size_arm64`      | arm64 压缩体积                                        |
+| `gio_version`         | 本次安装的 gogio CLI 版本（如 `v0.10.3`）             |
+| `nsgo_image`          | nsgo 镜像全名                                         |
+| `nsgo_digest`         | nsgo manifest list digest                             |
+| `nsgo_digest_short`   | nsgo digest 前 12 位（徽章用）                        |
+| `nsgo_size`           | amd64 压缩体积                                        |
+| `nsgo_size_arm64`     | arm64 压缩体积                                        |
+| `nsgo_version`        | 本次安装的 nsgo CLI 版本（无 tag 时为伪版本）         |
+| `viva_image`          | viva 镜像全名                                         |
+| `viva_digest`         | viva manifest list digest                             |
+| `viva_digest_short`   | viva digest 前 12 位（徽章用）                        |
+| `viva_size`           | amd64 压缩体积                                        |
+| `viva_size_arm64`     | arm64 压缩体积                                        |
+| `viva_version`        | 本次安装的 viva CLI 版本（如 `v0.6.4`）               |
+| `image_version`       | 解析出的 Go 版本（与 `<go 版本>` 标签一致）           |
+| `golang_version`      | 同上                                                  |
+| `base_image`          | golang 元数据：上游 `golang:<版本>-<代号>`            |
+| `base_digest`         | golang 元数据：上游基座 digest                        |
+| `fnpack_base_image`   | fnpack 元数据：本次使用的基础镜像引用                 |
+| `fnpack_base_digest`  | fnpack 元数据：基础镜像 digest                        |
+| `wails3_base_image`   | wails3 元数据：本次使用的基础镜像引用                 |
+| `wails3_base_digest`  | wails3 元数据：基础镜像 digest                        |
+| `fyne_base_image`     | fyne 元数据：本次使用的基础镜像引用                   |
+| `fyne_base_digest`    | fyne 元数据：基础镜像 digest                          |
+| `mygo_base_image`     | mygo 元数据：本次使用的基础镜像引用                   |
+| `mygo_base_digest`    | mygo 元数据：基础镜像 digest                          |
+| `gio_base_image`      | gio 元数据：本次使用的基础镜像引用                    |
+| `gio_base_digest`     | gio 元数据：基础镜像 digest                           |
+| `nsgo_base_image`     | nsgo 元数据：本次使用的基础镜像引用                   |
+| `nsgo_base_digest`    | nsgo 元数据：基础镜像 digest                          |
+| `viva_base_image`     | viva 元数据：本次使用的基础镜像引用                   |
+| `viva_base_digest`    | viva 元数据：基础镜像 digest                          |
+| `built_at`            | 本次构建时间                                          |
+| `source_date`         | 最后一次提交时间                                      |
+| `revision`            | 提交 SHA                                              |
 
 wails2 与 asuka 的键与上表同构，前缀分别换成 `wails2_` 与 `asuka_`（`wails2_image` / `wails2_digest` / `wails2_digest_short` / `wails2_size` / `wails2_size_arm64` / `wails2_version` / `wails2_base_image` / `wails2_base_digest`，`asuka_` 同理）。`_digest_short` 只在部分镜像里写，用于徽章。
 

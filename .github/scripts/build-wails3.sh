@@ -200,6 +200,22 @@ RESOLVE_EOF
   docker run "$@" "golang:${GO_REF}" sh -c "printf '%s' '${b64_resolve}' | base64 -d | sh"
 }
 
+# 解析 cnb.cool/dtapp/wails3-wake 的最新 tag。
+resolve_wails3_wake_latest() {
+  set -- --rm -i
+  if [ -n "${DOCKERFILE_GOPROXY}" ]; then
+    set -- "$@" -e "GOPROXY=${DOCKERFILE_GOPROXY}"
+  fi
+  script_resolve=$(
+    cat <<'RESOLVE_EOF'
+set -eu
+go list -m -f '{{.Version}}' cnb.cool/dtapp/wails3-wake@latest
+RESOLVE_EOF
+  )
+  b64_resolve=$(printf '%s' "${script_resolve}" | base64 | tr -d '\n')
+  docker run "$@" "golang:${GO_REF}" sh -c "printf '%s' '${b64_resolve}' | base64 -d | sh"
+}
+
 # ---------- 0. 环境检查与默认值 ----------
 : "${REGISTRY_TOKEN:?缺少环境变量 REGISTRY_TOKEN（workflow 里传 secrets.GITHUB_TOKEN）}"
 
@@ -344,6 +360,28 @@ case "$wails3_version" in
     ;;
 esac
 
+WAILS3_WAKE_VERSION_DEFAULT="$(read_arg WAILS3_WAKE_VERSION "$DOCKERFILE_WAILS3")"
+[ -n "${WAILS3_WAKE_VERSION_DEFAULT}" ] || die "无法从 ${DOCKERFILE_WAILS3} 解析 ARG WAILS3_WAKE_VERSION"
+
+# ---------- 3.2 解析 wails3-wake 版本（层缓存的前提） ----------
+case "${WAILS3_WAKE_VERSION_DEFAULT}" in
+  '' | latest)
+    WAILS3_WAKE_LATEST="$(resolve_wails3_wake_latest 2>/dev/null \
+      | tr -d '[:space:]' || true)"
+    if printf '%s' "${WAILS3_WAKE_LATEST}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+      WAILS3_WAKE_VERSION="${WAILS3_WAKE_LATEST}"
+      info "wails3_wake_version 为 latest：解析到上游最新版 ${WAILS3_WAKE_VERSION}"
+    else
+      WAILS3_WAKE_VERSION="latest"
+      warn "无法解析 wails3-wake 最新版本（得到：${WAILS3_WAKE_LATEST:-空}），回退 latest：本次由 Dockerfile 在构建时解析，层缓存不生效"
+    fi
+    ;;
+  *)
+    WAILS3_WAKE_VERSION="$(normalize_tag "${WAILS3_WAKE_VERSION_DEFAULT}")"
+    info "wails3_wake_version 使用 Dockerfile 指定的 ${WAILS3_WAKE_VERSION}"
+    ;;
+esac
+
 # ---------- 4. 时间戳与标签 ----------
 BUILD_DATE="$(git log -1 --format=%cI 2>/dev/null || true)"
 [ -n "${BUILD_DATE}" ] || BUILD_DATE="${EPOCH_DATE}"
@@ -360,6 +398,7 @@ info "GO_REAL        ${GO_REAL}"
 info "MINOR          ${MINOR}"
 info "STAMP          ${STAMP}"
 info "WAILS3         ${WAILS3_VERSION}"
+info "WAILS3_WAKE    ${WAILS3_WAKE_VERSION}"
 info "SOURCE         ${IMAGE_SOURCE}"
 info "BUILD_DATE     ${BUILD_DATE}"
 info "VCS_REF        ${VCS_REF}"
@@ -415,6 +454,7 @@ if [ "${STAGE}" = "build" ]; then
       --platform "linux/${ARCH}" \
       --build-arg "GOLANG_IMAGE=${IMAGE}:${STAMP}" \
       --build-arg "WAILS3_VERSION=${WAILS3_VERSION}" \
+      --build-arg "WAILS3_WAKE_VERSION=${WAILS3_WAKE_VERSION}" \
       --build-arg "IMAGE_VERSION=${STAMP}" \
       --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
       --build-arg "VCS_REF=${VCS_REF}" \
@@ -510,7 +550,7 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     fail=""
     got="$(go version | cut -d" " -f3 | sed "s/^go//")"
     [ "$got" = "$EXPECT_GO" ] || fail="$fail go-version($got)"
-    for b in go node pnpm sqlc golangci-lint makensis tar gzip zip unzip pkg-config; do
+    for b in go node pnpm sqlc golangci-lint makensis wails3-wake-cli tar gzip zip unzip pkg-config; do
       command -v "$b" >/dev/null 2>&1 || fail="$fail bin:$b"
     done
     # wails3 build 依赖这两个 .pc 文件，装包时断言过，这里再确认一次没被清理掉
@@ -628,6 +668,7 @@ cat >"${ANNOTATION_FILE}" <<EOF
   "wails3_size": "${WAILS3_SIZE_AMD64}",
   "wails3_size_arm64": "${WAILS3_SIZE_ARM64}",
   "wails3_version": "${WAILS3_VERSION}",
+  "wails3_wake_version": "${WAILS3_WAKE_VERSION}",
   "image_version": "${STAMP}",
   "golang_version": "${GO_REAL}",
   "wails3_base_image": "${IMAGE}:${STAMP}",
@@ -644,6 +685,7 @@ if [ -n "${GITHUB_OUTPUT:-}" ]; then
     printf 'image_version=%s\n' "${STAMP}"
     printf 'wails3_digest=%s\n' "${WAILS3_INDEX_DIGEST:-unknown}"
     printf 'wails3_version=%s\n' "${WAILS3_VERSION}"
+    printf 'wails3_wake_version=%s\n' "${WAILS3_WAKE_VERSION}"
     printf 'golang_version=%s\n' "${GO_REAL}"
   } >>"${GITHUB_OUTPUT}"
 fi

@@ -1,9 +1,10 @@
 # ===================================================================
 # Golang 构建环境镜像 + wails3
 #
-# 在 Dockerfile.golang 产出的镜像之上做两件事：
+# 在 Dockerfile.golang 产出的镜像之上做三件事：
 #   1. 安装 WebKitGTK / GTK4 开发包（wails3 编译 webview 所需）
 #   2. go install wails3 CLI
+#   3. go install wails3-wake CLI（读写 wails.yaml）
 #
 # 两个平台各留一份：本文件（CNB 侧）与 .github/docker/Dockerfile.wails3（GitHub 侧），
 # 各自维护、不互相引用。
@@ -15,7 +16,8 @@
 #
 # wails3：https://github.com/wailsapp/wails/releases
 # 模块根在仓库的 v3/ 子目录，go install 路径带 /v3。
-# WAILS3_VERSION 默认 latest；CI 会先解析成具体 tag 再传进来，裸 build 由 go install 解析。
+# WAILS3_VERSION / WAILS3_WAKE_VERSION 默认 latest；CI 会先解析成具体 tag 再传进来，
+# 裸 build 由 go install 解析。
 # ===================================================================
 
 ARG GOLANG_IMAGE=golang:1-trixie
@@ -27,6 +29,7 @@ ARG TARGETPLATFORM
 
 ARG GOLANG_IMAGE
 ARG WAILS3_VERSION=latest
+ARG WAILS3_WAKE_VERSION=latest
 ARG IMAGE_VERSION=dev
 ARG VCS_REF=unknown
 ARG BUILD_DATE=1970-01-01T00:00:00Z
@@ -99,6 +102,16 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     test -x "${GOPATH}/bin/wails3"; \
     echo "[${TARGETPLATFORM:-unknown}] --- wails3 安装的 ---"; \
     wails3 version || true
+
+# 3. 安装 wails3-wake CLI（读写 wails.yaml）
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    set -eux; \
+    echo "[${TARGETPLATFORM:-unknown}] wails3-wake 目标版本: ${WAILS3_WAKE_VERSION}"; \
+    go install -v "cnb.cool/dtapp/wails3-wake/cmd/wails3-wake-cli@${WAILS3_WAKE_VERSION}"; \
+    test -x "${GOPATH}/bin/wails3-wake-cli"; \
+    echo "[${TARGETPLATFORM:-unknown}] --- wails3-wake 安装的 ---"; \
+    wails3-wake-cli --version || true
 
 # -------------------------------------------------------------------
 # OCI 元数据标签

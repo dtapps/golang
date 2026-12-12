@@ -85,6 +85,7 @@ GitHub 也按同样的节奏跑，变体按上面的时间依次执行；各变�
 
 - `fnpack_version` 用 Dockerfile 的 `FNPACK_VERSION`（当前 `1.3.4`，上游没有 latest 查询接口，暂作为最新版本）。
 - `wails3_version` 解析 `go list -m github.com/wailsapp/wails/v3@latest`（如 `v3.1.0`）；`wails2_version` 解析 `github.com/wailsapp/wails/v2@latest`（如 `v2.17.1`）。
+- `wails3-wake-cli` 没有按钮输入：脚本读两份 `Dockerfile.wails3` 的 `ARG WAILS3_WAKE_VERSION`（默认 `latest`），再解析 `go list -m cnb.cool/dtapp/wails3-wake@latest`（如 `v1.0.0-beta.3`），结果写进 `wails3_wake_version`。
 - `fyne_version` 解析 `fyne.io/tools@latest`（如 `v1.7.4`；上游把 `v1.26.0` / `v1.26.1` 标了 retract，不要当成新版本）。
 - `mygo_version` 解析 `github.com/egoist/mygo@latest`（如 `v0.8.1`），`bun_version` 解析 npm 上的 `bun` 最新稳定版（如 `1.4.4`）。
 - `gio_version` 解析 `gioui.org/cmd@latest`（gogio CLI，如 `v0.10.3`）。

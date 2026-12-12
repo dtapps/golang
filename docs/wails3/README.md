@@ -1,16 +1,16 @@
 # Golang 构建环境 + wails3 镜像
 
-[![定时构建](https://cnb.cool/dtapp/golang/-/badge/git/latest/ci/status/crontab)](https://cnb.cool/dtapp/golang/-/pipeline) [![流水线配置](https://cnb.cool/dtapp/golang/-/badge/git/latest/ci/pipeline-as-code)](https://cnb.cool/dtapp/golang/-/blob/main/.cnb.yml) [![漏洞扫描](https://cnb.cool/dtapp/golang/-/badge/security/vulnerability/full/latest)](https://cnb.cool/dtapp/golang/-/security) ![基础镜像](https://img.shields.io/badge/base-golang-00ADD8?logo=go&logoColor=white) ![wails3](https://img.shields.io/badge/wails3-v3-blue) ![架构](https://img.shields.io/badge/arch-amd64%20%7C%20arm64-informational) ![wails3 版本](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/wails3_version) ![镜像大小](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/wails3_size) ![arm64 大小](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/wails3_size_arm64) ![镜像摘要](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/wails3_digest_short) ![镜像版本](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/image_version)
+[![定时构建](https://cnb.cool/dtapp/golang/-/badge/git/latest/ci/status/crontab)](https://cnb.cool/dtapp/golang/-/pipeline) [![流水线配置](https://cnb.cool/dtapp/golang/-/badge/git/latest/ci/pipeline-as-code)](https://cnb.cool/dtapp/golang/-/blob/main/.cnb.yml) [![漏洞扫描](https://cnb.cool/dtapp/golang/-/badge/security/vulnerability/full/latest)](https://cnb.cool/dtapp/golang/-/security) ![基础镜像](https://img.shields.io/badge/base-golang-00ADD8?logo=go&logoColor=white) ![wails3](https://img.shields.io/badge/wails3-v3-blue) ![架构](https://img.shields.io/badge/arch-amd64%20%7C%20arm64-informational) ![wails3 版本](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/wails3_version) ![wails3-wake 版本](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/wails3_wake_version) ![镜像大小](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/wails3_size) ![arm64 大小](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/wails3_size_arm64) ![镜像摘要](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/wails3_digest_short) ![镜像版本](https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/image_version)
 
-在 [Golang 构建环境镜像](../golang/README.md) 之上做两件事：装 GTK4 / WebKitGTK 6.0 开发包与桌面 / 打包系统包（`nsis`、`gsettings-desktop-schemas`），再 `go install` 一份 `wails3` CLI。用于在 CI / 容器里编译 [Wails v3](https://github.com/wailsapp/wails) 桌面应用（Linux 侧 webview 走 GTK4 + WebKitGTK 6.0）。
+在 [Golang 构建环境镜像](../golang/README.md) 之上做三件事：装 GTK4 / WebKitGTK 6.0 开发包与桌面 / 打包系统包（`nsis`、`gsettings-desktop-schemas`），再 `go install` 一份 `wails3` CLI 与一份 `wails3-wake-cli`（读写 `wails.yaml` 的小工具，模块在 `cnb.cool/dtapp/wails3-wake`）。用于在 CI / 容器里编译 [Wails v3](https://github.com/wailsapp/wails) 桌面应用（Linux 侧 webview 走 GTK4 + WebKitGTK 6.0）。
 
-> **本目录的分工**：wails3 镜像 = 基座镜像 + GTK4/WebKitGTK + 桌面 / 打包系统包 + `wails3` 二进制，所以这里只收 wails3 专属的内容（版本策略、构建用法、冒烟断言）。地址与标签见 [../common/tags.md](../common/tags.md)，元数据见 [../common/metadata.md](../common/metadata.md)，CI 与镜像关系见 [../common/ci.md](../common/ci.md) / [../common/images.md](../common/images.md)。文档与实现冲突时，以两份 `Dockerfile.wails3` 与两份 `build-wails3.sh` 为准。
+> **本目录的分工**：wails3 镜像 = 基座镜像 + GTK4/WebKitGTK + 桌面 / 打包系统包 + `wails3` / `wails3-wake-cli` 二进制，所以这里只收 wails3 专属的内容（版本策略、构建用法、冒烟断言）。地址与标签见 [../common/tags.md](../common/tags.md)，元数据见 [../common/metadata.md](../common/metadata.md)，CI 与镜像关系见 [../common/ci.md](../common/ci.md) / [../common/images.md](../common/images.md)。文档与实现冲突时，以两份 `Dockerfile.wails3` 与两份 `build-wails3.sh` 为准。
 
 ## 镜像里有什么
 
 - 基座：本仓库构建的 Golang 构建环境镜像（CI 按 `<go 版本>` 钉住当天刚推好的那份；Dockerfile 默认基座是官方 `golang:1-trixie`，只用于不依赖私有仓库的本地构建）
 - 继承基座全部内容：Go 工具链、UPX、nfpm、Node.js + npm + pnpm、edgeone / wrangler / esa-cli / hugo（部署 CLI）、sqlc / ent / golangci-lint / govulncheck / shfmt / dockerfmt / yamlfmt / gojq / sql-formatter / gotestsum / markdownfmt / jsonfmt / gocover-cobertura / gcov2lcov / task、gh / cnb、wixl、git / curl / make / jq / tar / gzip / zip / unzip / pkg-config、`TZ=Asia/Shanghai` 与 `C.UTF-8`
-- 新增：`libgtk-4-dev`、`libwebkitgtk-6.0-dev`、`libglib2.0-dev`、`libsoup-3.0-dev`、`libepoxy-dev`、`libgraphene-1.0-dev`、`libayatana-appindicator3-dev`，以及无头 / GL / WebKit TLS / 图标 / 字体 / 系统功能 / 文字渲染包 `xvfb`、`xauth`、`dbus-x11`、`libgl1`、`libgl1-mesa-dri`、`libglx-mesa0`、`libegl-mesa0`、`libnss3`、`libnspr4`、`glib-networking`、`librsvg2-common`、`libgdk-pixbuf-2.0-dev`、`adwaita-icon-theme`、`gsettings-desktop-schemas`、`fonts-dejavu-core`、`libsecret-1-dev`、`libnotify-dev`、`libdbus-1-dev`、`libharfbuzz-dev`、`libpango1.0-dev`、`nsis`，以及 `/go/bin/wails3`（`GOPATH=/go`，已在 `PATH` 里）。`pkg-config` 在基座里已装，这里再声明一次只是为了 `FROM` 上游 `golang` 单独构建本文件时也自洽（apt 幂等）
+- 新增：`libgtk-4-dev`、`libwebkitgtk-6.0-dev`、`libglib2.0-dev`、`libsoup-3.0-dev`、`libepoxy-dev`、`libgraphene-1.0-dev`、`libayatana-appindicator3-dev`，以及无头 / GL / WebKit TLS / 图标 / 字体 / 系统功能 / 文字渲染包 `xvfb`、`xauth`、`dbus-x11`、`libgl1`、`libgl1-mesa-dri`、`libglx-mesa0`、`libegl-mesa0`、`libnss3`、`libnspr4`、`glib-networking`、`librsvg2-common`、`libgdk-pixbuf-2.0-dev`、`adwaita-icon-theme`、`gsettings-desktop-schemas`、`fonts-dejavu-core`、`libsecret-1-dev`、`libnotify-dev`、`libdbus-1-dev`、`libharfbuzz-dev`、`libpango1.0-dev`、`nsis`，以及 `/go/bin/wails3`、`/go/bin/wails3-wake-cli`（`GOPATH=/go`，已在 `PATH` 里）。`pkg-config` 在基座里已装，这里再声明一次只是为了 `FROM` 上游 `golang` 单独构建本文件时也自洽（apt 幂等）
 
 `wails3` 的 `go install` 以及后续 `wails3 build` / `go build` / `go test` 都要 pkg-config 找到 `gtk4.pc` 与 `webkitgtk-6.0.pc`；`libglib2.0-dev` / `libsoup-3.0-dev` / `libepoxy-dev` / `libgraphene-1.0-dev` 补齐 GTK4 / WebKitGTK 6.0 的底层编译依赖（含传递依赖的显式声明），`libayatana-appindicator3-dev` 提供系统托盘支持。`nsis` 提供 `makensis`，可在 Linux 上编译 Windows 安装包；`gsettings-desktop-schemas` 提供 GTK 启动要读的桌面设置 Schema。所以这些开发包必须留在镜像里、不做卸载——它们是这个镜像的用途本身。Dockerfile 装完立刻断言一次：
 
@@ -40,10 +40,15 @@ pkg-config --exists ayatana-appindicator3-0.1
 
 **解析到的版本会写进元数据 `wails3_version`，但不占标签**——标签里的版本是 Go 版本，与基座同名标签一一对应。
 
+### wails3-wake 的版本
+
+`WAILS3_WAKE_VERSION` 同样默认 `latest`：脚本构建前用 `go list -m cnb.cool/dtapp/wails3-wake@latest` 解析（当前是 `v1.0.0-beta.3` 这类预发布 tag）再 `--build-arg` 传入，解析失败回退 `latest` 交给 Dockerfile 在构建时解析。它没有手动触发输入，要钉版本就改两份 `Dockerfile.wails3` 的 `ARG WAILS3_WAKE_VERSION`。解析结果写进元数据 `wails3_wake_version`，同样不占标签。
+
 ## 快速使用
 
 ```bash
 docker run --rm ghcr.io/dtapps/golang/wails3:latest wails3 version
+docker run --rm ghcr.io/dtapps/golang/wails3:latest wails3-wake-cli --version
 docker run --rm -v "$PWD":/src -w /src ghcr.io/dtapps/golang/wails3:latest wails3 build
 ```
 
@@ -51,7 +56,7 @@ docker run --rm -v "$PWD":/src -w /src ghcr.io/dtapps/golang/wails3:latest wails
 
 ```dockerfile
 FROM ghcr.io/dtapps/golang/wails3:latest
-# 已含 GTK4 / WebKitGTK 6.0 开发包与 wails3 CLI
+# 已含 GTK4 / WebKitGTK 6.0 开发包与 wails3 / wails3-wake-cli
 ```
 
 用 `latest` / `<major.minor>` 时拿到的是当天构建；要固定产物就把元数据里的 `wails3_digest` 拿来用：
@@ -70,10 +75,11 @@ docker pull ghcr.io/dtapps/golang/wails3@sha256:<wails3_digest>
 
 构建脚本先等 `golang:<go 版本>` 就绪（等不到直接失败），再从它构建单架构；merge pipeline 合并多架构清单、跑冒烟、提升移动标签。冒烟断言：
 
-- `go version` 与基座一致；`go` / `node` / `pnpm` / `sqlc` / `golangci-lint` / `makensis` / `tar` / `gzip` / `zip` / `unzip` / `pkg-config` 都在
+- `go version` 与基座一致；`go` / `node` / `pnpm` / `sqlc` / `golangci-lint` / `makensis` / `wails3-wake-cli` / `tar` / `gzip` / `zip` / `unzip` / `pkg-config` 都在
 - `pkg-config --exists gtk4` 与 `pkg-config --exists webkitgtk-6.0` 都成立
 - `gsettings-desktop-schemas` 已安装（`dpkg-query -W gsettings-desktop-schemas` 成功）
 - `wails3` 可执行，且 `go version -m <wails3 二进制>` 里的 `mod github.com/wailsapp/wails/v3` 版本等于本次目标版本（回退 `latest` 时只验证可执行；读模块信息比解析 `wails3 version` 的输出格式可靠）
+- `wails3-wake-cli` 在 `PATH` 里（冒烟断言 `command -v`），构建日志里会打印一次它的 `--version` 输出（二进制由 `go install cnb.cool/dtapp/wails3-wake/cmd/wails3-wake-cli` 装到 `/go/bin`）
 - 基座里不该出现的 `fnpack` 依旧不存在
 
 任何一步失败都会停在原地：`latest` / `<major.minor>` 不动。事件矩阵与调度见 [../common/ci.md](../common/ci.md)。

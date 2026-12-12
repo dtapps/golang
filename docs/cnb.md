@@ -121,7 +121,7 @@ ASUKA_IMAGE="${IMAGE}/asuka"                                       # golang/asuk
 | 打包 Golang + asuka 镜像（多架构）  | `web_trigger_build_asuka`  | owner / master / developer | `version`：同上；`asuka_version`：留空 / v0.1.1 / 0.1.1                             |
 | 生成 Code Wiki                      | `web_trigger_codewiki`     | owner / master / developer | 无                                                                                  |
 
-`version` 留空表示使用 Dockerfile 的 `GO_VERSION`。fnpack / wails3 按钮都要求对应版本的基础镜像已经推送。`fnpack_version` 留空表示使用 Dockerfile 的 `FNPACK_VERSION`（当前 `1.3.4`，上游没有 latest 查询接口，暂作为最新版本）；`wails3_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/wailsapp/wails/v3@latest`，例如 `v3.1.0`），解析失败时回退 `latest` 交给 `go install`。
+`version` 留空表示使用 Dockerfile 的 `GO_VERSION`。fnpack / wails3 按钮都要求对应版本的基础镜像已经推送。`fnpack_version` 留空表示使用 Dockerfile 的 `FNPACK_VERSION`（当前 `1.3.4`，上游没有 latest 查询接口，暂作为最新版本）；`wails3_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/wailsapp/wails/v3@latest`，例如 `v3.1.0`），解析失败时回退 `latest` 交给 `go install`。wails3 镜像里的 `wails3-wake-cli` 没有按钮输入，版本固定读 Dockerfile 的 `ARG WAILS3_WAKE_VERSION`（默认 `latest`），构建前用 `go list -m cnb.cool/dtapp/wails3-wake@latest` 解析成具体 tag。
 
 wails2 按钮同样要求对应版本的基础镜像已经推送；`wails2_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/wailsapp/wails/v2@latest`，例如 `v2.17.1`），解析失败时回退 `latest` 交给 `go install`。镜像装 GTK3 / WebKit2GTK 4.1，构建应用时要加 `-tags webkit2_41`。
 
@@ -169,7 +169,7 @@ stages:
 https://cnb.cool/dtapp/golang/-/badge/annotation/commit/latest/{key}
 ```
 
-常用 key：`image_version`、`golang_digest`、`fnpack_digest`、`fnpack_version`、`wails3_digest`、`wails3_version`、`wails2_digest`、`wails2_version`、`fyne_digest`、`fyne_version`、`mygo_digest`、`mygo_version`、`bun_version`、`gio_digest`、`gio_version`、`nsgo_digest`、`nsgo_version`、`viva_digest`、`viva_version`、`asuka_digest`、`asuka_version`、`tools`、`built_at`。
+常用 key：`image_version`、`golang_digest`、`fnpack_digest`、`fnpack_version`、`wails3_digest`、`wails3_version`、`wails3_wake_version`、`wails2_digest`、`wails2_version`、`fyne_digest`、`fyne_version`、`mygo_digest`、`mygo_version`、`bun_version`、`gio_digest`、`gio_version`、`nsgo_digest`、`nsgo_version`、`viva_digest`、`viva_version`、`asuka_digest`、`asuka_version`、`tools`、`built_at`。
 
 `cnbcool/annotations` 目前只发 `:latest`，构建网络内也取不到 digest，所以插件引用暂时无法固定版本。发现插件行为变化时先看流水线日志。
 

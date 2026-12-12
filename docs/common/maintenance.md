@@ -90,6 +90,8 @@ https://static2.fnnas.com/fnpack/fnpack-<版本>-linux-<arch>
 
 wails3 版本**不占标签**：`golang/wails3:<go 版本>` 永远是「该 Go 版本下最近一次成功构建」，换了 wails3 版本标签会被同名覆盖。回查某次构建装的是哪个 wails3，看元数据 `wails3_version`；固定产物用 `wails3_digest`。
 
+同一套逻辑也用在 `wails3-wake-cli` 上：`WAILS3_WAKE_VERSION` 默认 `latest`，每次构建前解析 `go list -m cnb.cool/dtapp/wails3-wake@latest`（当前是 `v1.0.0-beta.x` 这类预发布 tag），结果写进 `wails3_wake_version`。它没有手动触发输入，要钉版本直接改两份 `Dockerfile.wails3` 的 `ARG WAILS3_WAKE_VERSION`。
+
 ## 升级 wails2
 
 **通常什么都不用做**：两份 `Dockerfile.wails2` 的 `WAILS2_VERSION` 默认是 `latest`，每次手动构建都会先用 `go list -m github.com/wailsapp/wails/v2@latest` 解析上游最新稳定 tag，再 `go install` 那个具体版本。CNB 侧每周一 05:05 的定时构建会跟随一次上游最新稳定版，其余时间需要手动触发；GitHub 侧每日定时会跟随上游最新稳定版。解析出的版本号会写进元数据 `wails2_version` 与徽章。
