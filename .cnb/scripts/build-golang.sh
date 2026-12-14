@@ -705,7 +705,7 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     fail=""
     got="$(go version | cut -d" " -f3 | sed "s/^go//")"
     [ "$got" = "$EXPECT_GO" ] || fail="$fail go-version($got)"
-    for b in go node npm pnpm git curl make jq tar gzip zip unzip pkg-config upx nfpm \
+    for b in go node npm pnpm git curl make jq tar gzip zip unzip pkg-config openssl sha256sum shasum upx nfpm \
       goreleaser sqlc ent entc golangci-lint govulncheck shfmt dockerfmt yamlfmt gojq \
       sql-formatter gotestsum markdownfmt jsonfmt gocover-cobertura gcov2lcov task gh cnb wixl \
       edgeone wrangler esa-cli hugo; do
@@ -718,8 +718,8 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     [ "$git_path" = "/usr/local/bin/git" ] || fail="$fail git-shim($git_path)"
     # 版本命令实际跑一遍：工具默认 @latest 自动追新后，只查 presence
     # 挡不住装坏的二进制。--version / version / -v 逐个兜底，
-    # 输出丢弃，仅以退出码计 fail。
-    for b in node npm pnpm upx nfpm goreleaser sqlc golangci-lint gojq shfmt gotestsum task gh cnb wixl \
+    # 输出丢弃，仅以退出码计 fail。（openssl 用 version，--version 会失败后兜底）
+    for b in node npm pnpm openssl sha256sum shasum upx nfpm goreleaser sqlc golangci-lint gojq shfmt gotestsum task gh cnb wixl \
       edgeone wrangler esa-cli hugo; do
       command -v "$b" >/dev/null 2>&1 || continue
       "$b" --version >/dev/null 2>&1 \

@@ -27,7 +27,7 @@ file,文件类型检查,检查编译出的二进制文件架构（如确认是 x
 patchelf", "chrpath,ELF 修改工具,修改 Linux 二进制的 RPATH（动态库搜索路径），AppImage 打包时常用。,Golang 基础
 wixl", "wixl-data,MSI 打包工具,在 Linux 下编译 Windows .msi 安装包（替代 Windows 下的 WiX）。,Golang 基础
 nsis,Windows 安装包打包,提供 makensis，在 Linux 上编译 Windows .exe 安装包；apt 安装,Wails3
-openssl,加密工具,生成证书、哈希校验等 CI 辅助操作。,Golang 基础
+openssl", "libdigest-sha-perl,哈希与加密工具,openssl 提供 dgst 与证书生成；libdigest-sha-perl 提供 shasum；与 coreutils 的 sha256sum 组成 fetch-scripts.sh 的三级回退链。,Golang 基础
 libarchive-tools,归档工具,提供 bsdtar，支持处理各种复杂的压缩格式。,Golang 基础
 GUI 框架核心依赖 (GTK/WebKit),,,
 libgtk-3-dev,GTK3 开发包,Mygo / Wails2 编译 GTK3 UI 必需。,"Mygo, Wails2"

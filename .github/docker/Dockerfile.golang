@@ -149,6 +149,7 @@ RUN set -eu; \
     xz-utils \
     zstd \
     ca-certificates \
+    openssl \
     curl \
     gnupg \
     git \
@@ -157,6 +158,7 @@ RUN set -eu; \
     libc6-dev \
     jq \
     tar \
+    coreutils \
     gzip \
     zip \
     unzip \
@@ -170,6 +172,7 @@ RUN set -eu; \
     file \
     patchelf \
     chrpath \
+    libdigest-sha-perl \
     lintian \
     rpm"; \
     apt-get update; \
