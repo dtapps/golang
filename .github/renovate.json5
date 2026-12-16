@@ -1,0 +1,66 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  // 定位：由 Mend 官方托管的 Renovate App（Community Cloud 免费版）运行，
+  //       与 Dependabot 同时生效，自动创建依赖更新 PR。
+  // 调度：App 每 4 小时检查一次活跃仓库，无需仓库内 workflow 或自备 token。
+  // 范围：本仓库没有 go.mod / package.json，镜像里的工具版本默认 latest，
+  //       由 .github/scripts/build-*.sh 在构建前解析成具体版本再 --build-arg 传入，
+  //       不存在需要 Renovate 跟踪的清单。因此只覆盖两类真实依赖：
+  //       · GitHub Actions（.github/workflows/*.yml 与根目录 action.yml）
+  //       · Dockerfile 的 FROM（.cnb/docker 与 .github/docker 两侧）
+  //       标签由 sync-labels.yml 从本文件自动同步，名字与 dependabot.yml 保持一致。
+  extends: ["config:recommended"],
+  // 实际调度频率由 Renovate App 决定（Community Cloud 每 4 小时一次）；这里不额外限制时段。
+  timezone: "Asia/Shanghai",
+  schedule: ["at any time"],
+  // 依赖不多，限速避免一次刷屏（漏洞修复 PR 不受此限制）。
+  prConcurrentLimit: 5,
+  prHourlyLimit: 2,
+  // 与仓库现有提交风格保持一致：build(deps): bump xxx
+  // commitMessagePrefix 优先于语义化提交配置，这里直接覆盖前缀。
+  commitMessagePrefix: "build(deps):",
+  commitMessageAction: "bump",
+  // major 单独 PR 便于人工评估破坏性变更；minor/patch 按包合并（默认行为，显式声明）。
+  separateMajorMinor: true,
+  separateMinorPatch: false,
+  // 集中查看待处理更新；只扫描项目实际使用的两类依赖。
+  dependencyDashboard: true,
+  // 自动创建 PR，与 Dependabot 同时生效（不再等待 Dashboard 人工勾选）。
+  dependencyDashboardApproval: false,
+  dependencyDashboardTitle: "依赖更新面板（Renovate）",
+  dependencyDashboardHeader: "Dependabot 与 Renovate 同时生效；本面板集中查看 Renovate 待处理的依赖更新。",
+  dependencyDashboardFooter: "不设冷却时间；镜像里 latest 的工具由构建脚本在构建前解析，不经过 Renovate。",
+  enabledManagers: ["github-actions", "dockerfile"],
+  // dependencies 与 dependabot.yml 同名（同一套标签）；renovate 用来区分来源，
+  // 两个机器人同时生效时按这个标签能单独筛出 Renovate 开的 PR。
+  labels: ["dependencies", "renovate"],
+  // 依赖更新 PR 一律人工确认后合并。
+  automerge: false,
+  packageRules: [
+    // ---------- GitHub Actions ----------
+    // 范围含 .github/workflows 下的第三方 action 与根目录 action.yml 里的
+    // actions/cache、actions/upload-artifact。
+    {matchManagers: ["github-actions"], addLabels: ["github-actions"]},
+    {
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      groupName: "GitHub Actions（非 major）",
+    },
+    // ---------- Dockerfile ----------
+    // 两侧目录各有一份 Dockerfile.<变体>，Renovate 只关心 FROM 引用的镜像。
+    {matchManagers: ["dockerfile"], addLabels: ["docker"]},
+    {
+      matchManagers: ["dockerfile"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      groupName: "Docker 基础镜像（非 major）",
+    },
+    // 基座 golang 镜像故意浮动：GO_VERSION 默认 1，跟随 golang:1-trixie 自动取最新稳定 Go，
+    // 版本要与 CI 镜像及十个变体保持一致；变体 Dockerfile 的 GOLANG_IMAGE 默认值也是它，
+    // 运行时由构建脚本指向上一步刚推好的本仓库镜像。单独升级这个 FROM 会打断标签契约。
+    {
+      matchManagers: ["dockerfile"],
+      matchPackageNames: ["golang"],
+      enabled: false,
+    },
+  ],
+}
