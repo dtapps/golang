@@ -1,5 +1,5 @@
 # ===================================================================
-# go-gui-build：GitHub 侧 GUI 变体镜像的「编排」composite action
+# go-gui-build：GitHub 侧 Go GUI 应用的「编排」composite action
 #
 #   本文件在仓库根目录，所以第三方（应用仓库）直接引用：
 #     uses: dtapps/golang@<ref>        # 版本 tag / 分支
@@ -7,45 +7,46 @@
 #     uses: ./                        # 先 actions/checkout
 #   使用文档：docs/go-gui-build.md（含十个 framework 示例与三平台 workflow）
 #
-#   服务于本仓库的 10 个平级变体镜像（golang / fnpack / wails3 / wails2 /
+#   服务于本仓库的 10 个 framework（golang / fnpack / wails3 / wails2 /
 #   fyne / mygo / gio / nsgo / viva / asuka），只做这一个通用 action：
-#   framework 输入选变体与默认命令。不造合并镜像，不拆十个 action。
+#   framework 输入选默认命令与要装的 CLI。不造合并镜像，不拆十个 action。
+#
+#   执行模型（全平台原生 runner，硬约束）：
+#     · Linux / macOS / Windows 一律在原生 runner 上跑：检查 Go → 安装 CLI
+#       → 执行命令 → 上传产物。不拉镜像、不起容器、不假设 docker-in-docker。
+#     · 用 CI 缓存加速 CLI 安装（cache=true，默认关闭），不做「全 Linux
+#       交叉编译发版」；产物保持可签名、可打包。
 #
 #   分层契约（不要破坏）：
-#     · 镜像负责「环境」：系统库、CLI、Go 版本、软件源配置（见 .github/docker/）
-#     · action 只负责「编排」：选镜像、拼命令、挂载代码、传产物
-#       本文件不安装任何系统依赖、不动软件源配置——依赖清单只存在于 Dockerfile，
-#       否则会扩散成第四份清单，与仓库「两套平台脚本各维护」的问题叠加。
+#     · action 只负责「编排」：拼命令、装 CLI、导出 PATH、传产物。
+#       本文件不安装任何系统依赖、不动软件源配置——系统库清单只存在于
+#       Dockerfile（给直接 docker run 镜像的场景用），本 action 不碰。
+#     · Linux 的 GUI 系统库由调用方 / runner 自备：本 action 只装 CLI，
+#       wails / fyne / gio 等带 cgo 的 framework 在 Linux 上仍需 GTK/WebKit
+#       等开发包；纯 Go 的 framework 不受影响（见 docs/go-gui-build.md）。
 #
-#   执行模型（hybrid，硬约束）：
-#     · Linux job        → docker run 复用变体镜像（容器只有 Linux 跑得起来）
-#     · macOS / Windows  → 原生 runner（检查 Go + 安装 CLI + 直接执行命令），
-#                          产物保持可签名、可打包；不做「全 Linux 交叉编译发版」。
-#     · 不默认假设 docker-in-docker；wails3 task setup:docker / fyne-cross 之类
-#       交叉编译是调用方的可选扩展点（见 Linux 分支注释）。
+#   CLI 版本同步（硬规则，详见 AGENTS.md）：
+#     · 下方 *_CLI_PIN 是「原生安装」这一侧的版本来源；镜像 Dockerfile /
+#       构建脚本里的 *_VERSION 是「镜像」那一侧的版本来源。改任一 framework
+#       的 CLI 版本时两边必须一起改，否则原生与镜像跑的版本会漂移。
 #
-#   平台胶水只服务 GitHub 侧（默认 registry ghcr.io）。CNB 侧自己维护
-#   自己的调用方式，不要用本 action 覆盖两个 registry 和两套源配置。
+#   平台胶水只服务 GitHub 侧。CNB / GitLab 侧自己维护调用方式。
 #
 #   使用边界（调用方职责）：
-#     · 私有 GHCR 登录：调用方先 docker login（GITHUB_TOKEN），job 加
-#       permissions: packages: read；本 action 不处理登录。
-#     · image-tag 用标签或 digest：仓库有标签提升规则，浮动 tag 会漂移，
-#       要严格复现就传 digest；action 的 git ref 与 image-tag 建议同批发。
+#     · Go 不由本 action 安装：有就用，没有 / 太旧就报错（调用方用 actions/setup-go）。
 #     · macOS 公证 / Windows 签名（signtool）需要证书 secrets，由调用方在
 #       本 action 之后自行追加步骤，不在这里实现。
-#     · 第三方 action 用主版本 tag（cache@v6 / upload-artifact@v4），升级就改版本号。
-#     · Go 不由本 action 安装：有就用，没有 / 太旧就报错（调用方用 actions/setup-go）。
-#     · setup-only=true：只装环境不构建——所有平台都 go install CLI 并把 PATH 导出给
-#       后续步骤，不需要 Docker（Linux 需自备 GUI 系统库，镜像里的库不会凭空出现）。
+#     · 第三方 action 用主版本 tag（cache@v6 / upload-artifact@v7），升级就改版本号。
+#     · setup-only=true：只装环境不构建——所有平台都 go install CLI 并把
+#       $(go env GOPATH)/bin 导出给后续步骤；Linux 需自备 GUI 系统库。
 # ===================================================================
 
 # https://github.com/actions/cache
 # https://github.com/actions/upload-artifact
 
 name: 'go-gui-build'
-description: '在 GHCR GUI 变体镜像（Linux）或原生 runner（macOS/Windows）中编排 Go GUI 应用构建与打包，产物上传为 artifact；setup-only=true 时只准备环境（装 CLI
-  + 导出 PATH）'
+description: '在原生 runner（Linux / macOS / Windows）中编排 Go GUI 应用构建与打包：检查 Go、安装 CLI、执行命令，产物上传为 artifact；setup-only=true 时只准备环境（装
+  CLI + 导出 PATH）'
 author: 'dtapps'
 
 # Marketplace 列表展示用的图标与颜色（Feather 图标名 + 官方枚举色）
@@ -55,16 +56,8 @@ branding:
 
 inputs:
   framework:
-    description: '镜像变体与默认命令选择器：wails3 | wails2 | fyne | gio | golang | fnpack | mygo | nsgo | viva | asuka'
+    description: '框架变体与默认命令 / CLI 选择器：wails3 | wails2 | fyne | gio | golang | fnpack | mygo | nsgo | viva | asuka'
     required: true
-  image-tag:
-    description: '镜像标签（如 1.27.3、1.27、latest；也接受 digest）：仅构建模式的 Linux 分支使用，setup-only 不需要'
-    required: false
-    default: 'latest'
-  image-registry:
-    description: '镜像仓库根命名空间；变体路径由 framework 派生（golang 用根镜像，其余拼 /<framework>）'
-    required: false
-    default: 'ghcr.io/dtapps/golang'
   working-directory:
     description: 'go.mod / Taskfile.yml 所在目录，相对仓库根'
     required: false
@@ -75,15 +68,17 @@ inputs:
     required: false
     default: ''
   install-command:
-    description: '覆盖默认 CLI 安装命令（仅原生分支执行；Linux 默认假设镜像已装好 CLI，缺了就在 build-command 里串 go install 或补镜像）'
+    description: '覆盖默认 CLI 安装命令；留空则用 framework 对应的默认 go install。要固定版本优先用同名 *_CLI_PIN env，或在命令里写死版本'
     required: false
     default: ''
   tools:
-    description: '额外工具（逗号分隔，枚举）：task = go-task；十个 framework 通用，装好后在 PATH 里（Linux 镜像已自带，主要给 macOS / Windows 用）'
+    description: '额外工具（逗号分隔，枚举）：task / nfpm / goreleaser / ent / entc / sqlc / golangci-lint / govulncheck / shfmt / dockerfmt
+      / yamlfmt / gojq / sql-formatter / gotestsum / markdownfmt / jsonfmt / gocover-cobertura / gcov2lcov / gh / hugo（走 scripts/install-tool.sh，与镜像
+      Go 工具链对齐）；nsis = Windows 安装包制作（仅 Windows 生效）；装好后在 PATH 里'
     required: false
     default: ''
   cache:
-    description: '是否缓存已安装的 CLI 二进制（仅原生 / setup-only 路径有效）；开启后第二次起跳过安装，默认关闭'
+    description: '是否缓存已安装的 CLI 二进制；开启后第二次起跳过安装，默认关闭'
     required: false
     default: 'false'
   nsis-version:
@@ -99,7 +94,7 @@ inputs:
     required: false
     default: 'false'
   setup-only:
-    description: '只准备环境（所有平台 go install CLI 并把 $(go env GOPATH)/bin 导出到 PATH），不构建、不上传、不需要 Docker；Linux 需自备 GUI 系统库'
+    description: '只准备环境（所有平台 go install CLI 并把 $(go env GOPATH)/bin 导出到 PATH），不构建、不上传；Linux 需自备 GUI 系统库'
     required: false
     default: 'false'
   bin-dir:
@@ -111,28 +106,23 @@ inputs:
     required: false
     default: ''
   native-shell:
-    description: '原生分支 run 步骤的 shell；Windows 上命令需要 PowerShell 时设 pwsh'
+    description: 'run 步骤的 shell；Windows 上命令需要 PowerShell 时设 pwsh'
     required: false
     default: 'bash'
-  container-shell:
-    description: 'Linux 容器内执行命令的 shell（含参数，按空白拆 argv）：debian 系默认 /bin/bash -lc；alpine 传 /bin/sh -c；镜像带自定义 ENTRYPOINT 时按需调整'
-    required: false
-    default: '/bin/bash -lc'
 
 runs:
   using: composite
   steps:
     # ---------- 1. Resolve commands ----------
     # 根据 framework 生成 build / install / package 三组命令写入 GITHUB_OUTPUT，
-    # Linux 与原生分支共用同一份解析结果，case 不写两遍。
+    # 全平台共用同一份解析结果，case 只写一遍。
     # build 输出是最终命令串：package=true 且 package 命令非空时已与 build 串联。
-    # 执行：所有平台、所有模式（Linux 构建 / 原生构建 / setup-only）
+    # 执行：所有平台、所有模式（构建 / setup-only）
     - name: Resolve commands
       id: commands
       shell: bash
       env:
         FRAMEWORK: ${{ inputs.framework }}
-        IMAGE_REGISTRY: ${{ inputs.image-registry }}
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
         PACKAGE: ${{ inputs.package }}
         SETUP_ONLY: ${{ inputs.setup-only }}
@@ -141,321 +131,23 @@ runs:
         BUILD_COMMAND: ${{ inputs.build-command }}
         INSTALL_COMMAND: ${{ inputs.install-command }}
         PACKAGE_COMMAND: ${{ inputs.package-command }}
-      run: |
-        set -euo pipefail
+      run: bash "${GITHUB_ACTION_PATH}/scripts/action/resolve-commands.sh"
 
-        # 便于排查「跑的是哪份代码」：composite action 自己的仓库与 ref
-        echo "action: ${GITHUB_ACTION_REPOSITORY:-（本地路径）}@${GITHUB_ACTION_REF:-（本地路径）}"
-
-        # ---- CLI 版本 pin 点：升级改这里（也可在 workflow 用同名 env 覆盖）----
-        # 默认全部跟 latest；要可复现就在 workflow 用同名 env 钉具体 tag。
-        WAILS3_CLI_PIN="${WAILS3_CLI_PIN:-latest}"
-        WAILS2_CLI_PIN="${WAILS2_CLI_PIN:-latest}"
-        FYNE_CLI_PIN="${FYNE_CLI_PIN:-latest}"
-        MYGO_CLI_PIN="${MYGO_CLI_PIN:-latest}"
-        ASUKA_CLI_PIN="${ASUKA_CLI_PIN:-latest}"
-        NSGO_CLI_PIN="${NSGO_CLI_PIN:-latest}"
-        VIVA_CLI_PIN="${VIVA_CLI_PIN:-latest}"
-        # go-task：tools=task 时安装
-        TASK_CLI_PIN="${TASK_CLI_PIN:-latest}"
-        # fnpack 例外：官方 URL 里必须带具体版本号，没有 latest 这一档
-        FNPACK_CLI_PIN="${FNPACK_CLI_PIN:-1.3.4}"
-
-        case "${WORKING_DIRECTORY}" in
-          /* | [[:alpha:]]:*)
-            echo "::error::working-directory 必须是相对仓库根的路径（如 . 或 app），收到：${WORKING_DIRECTORY}"
-            exit 1
-            ;;
-        esac
-
-        case "${PACKAGE}" in
-          true | false) : ;;
-          *)
-            echo "::error::package 只接受 true / false，收到：${PACKAGE}"
-            exit 1
-            ;;
-        esac
-
-        case "${SETUP_ONLY}" in
-          true | false) : ;;
-          *)
-            echo "::error::setup-only 只接受 true / false，收到：${SETUP_ONLY}"
-            exit 1
-            ;;
-        esac
-
-        case "${FRAMEWORK}" in
-          wails3)
-            default_build="wails3 build"
-            default_install="go install github.com/wailsapp/wails/v3/cmd/wails3@${WAILS3_CLI_PIN}"
-            default_package="wails3 package"
-            ;;
-          wails2)
-            default_build="wails build"
-            default_install="go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS2_CLI_PIN}"
-            default_package="wails package"
-            ;;
-          fyne)
-            # fyne CLI 已从 fyne.io/fyne/v2/cmd/fyne 迁出：旧路径只剩弃用提示桩，
-            # 装出来执行不了 fyne package。与镜像 Dockerfile.fyne 保持一致。
-            default_build="go build ./..."
-            default_install="go install fyne.io/tools/cmd/fyne@${FYNE_CLI_PIN}"
-            default_package="fyne package"
-            ;;
-          mygo)
-            # 与镜像 Dockerfile.mygo 一致：native 构建要走 mygo CLI，没装就 command not found
-            default_build="go build ./..."
-            default_install="go install github.com/egoist/mygo/cmd/mygo@${MYGO_CLI_PIN}"
-            default_package=""
-            ;;
-          fnpack)
-            # 官方二进制覆盖 linux / darwin / windows（amd64 + arm64），
-            # 与 Dockerfile.fnpack 同源；arm64 先按官方命名，失败再试镜像里的 -arm
-            default_build="go build ./..."
-            default_install='os=; exe=; case "$(uname -s)" in Linux*) os=linux ;; Darwin*) os=darwin ;; MINGW*|MSYS*|CYGWIN*) os=windows; exe=.exe ;; *) echo "::error::fnpack: 不支持的系统" >&2; exit 1 ;; esac; arch="$(go env GOARCH)"; dest="$(go env GOPATH)/bin/fnpack${exe}"; mkdir -p "$(go env GOPATH)/bin"; curl -fsSL --retry 2 -o "$dest" "https://static2.fnnas.com/fnpack/fnpack-'"${FNPACK_CLI_PIN}"'-${os}-${arch}" || curl -fsSL --retry 2 -o "$dest" "https://static2.fnnas.com/fnpack/fnpack-'"${FNPACK_CLI_PIN}"'-${os}-arm"; chmod +x "$dest"'
-            default_package=""
-            ;;
-          asuka)
-            # 镜像里是「官方预编译二进制优先、go install 兜底」；这里（runner 上装 CLI，
-            # 还可能是 macOS / Windows）仍统一走 go install，避免再维护一套资产名映射。
-            # asuka 有 version 子命令，但源码编译只打印 dev，版本从 `go version -m` 读。
-            # --platform 按 README 示例显式传；macOS 的平台名是 mac（不是 darwin）。
-            # Linux 构建在变体镜像里跑，macOS / Windows 走原生 runner 用各自平台名。
-            case "${RUNNER_OS:-Linux}" in
-              Linux*)   _asuka_platform=linux ;;
-              macOS*)   _asuka_platform=mac ;;
-              Windows*) _asuka_platform=windows ;;
-              *)        _asuka_platform=linux ;;
-            esac
-            default_build="asuka build --platform ${_asuka_platform}"
-            default_install="go install github.com/egoist/asuka/cmd/asuka@${ASUKA_CLI_PIN}"
-            default_package=""
-            ;;
-          nsgo)
-            # 与镜像 Dockerfile.nsgo 一致：上游无 tag，@latest 解析为伪版本；
-            # Linux 后端纯 Go、运行期 dlopen，编译应用不需要 build tag。
-            default_build="go build ./..."
-            default_install="go install github.com/nsgo-dev/nsgo/cmd/nsgo@${NSGO_CLI_PIN}"
-            default_package=""
-            ;;
-          viva)
-            # 与镜像 Dockerfile.viva 一致：purego 后端不需要 cgo；
-            # 需要 GTK3 / WebView 壳层时在 build-command 里加 -tags vivagtk。
-            default_build="go build ./..."
-            default_install="go install github.com/vivaui/viva/cmd/viva@${VIVA_CLI_PIN}"
-            default_package=""
-            ;;
-          gio | golang)
-            default_build="go build ./..."
-            default_install=""
-            default_package=""
-            ;;
-          *)
-            echo "::error::framework 必须是 wails3 | wails2 | fyne | gio | golang | fnpack | mygo | nsgo | viva | asuka 之一，收到：${FRAMEWORK}"
-            exit 1
-            ;;
-        esac
-
-        # 镜像仓库引用：golang 变体就是仓库根镜像，其余变体拼 /<framework>
-        if [ "${FRAMEWORK}" = "golang" ]; then
-          image_repo="${IMAGE_REGISTRY%/}"
-        else
-          image_repo="${IMAGE_REGISTRY%/}/${FRAMEWORK}"
-        fi
-        # 用 POSIX [[:upper:]] 而不是 [A-Z]：后者在 UTF-8 locale 下按排列顺序匹配，
-        # 连小写字母都会命中（GitHub runner 默认 en_US.UTF-8）
-        case "${image_repo}" in
-          *[[:upper:]]*)
-            echo "::error::image-registry 不能含大写字母（registry 仓库路径要求小写）：${image_repo}"
-            exit 1
-            ;;
-        esac
-
-        # 覆盖规则：三个 *-command 输入非空时覆盖对应默认值
-        build_cmd="${BUILD_COMMAND:-$default_build}"
-        install_cmd="${INSTALL_COMMAND:-$default_install}"
-        package_cmd="${PACKAGE_COMMAND:-$default_package}"
-
-        # 额外工具：tools 是枚举，统一走 scripts/install-tool.sh <tool> <pin>
-        # （脚本内部：官方预编译二进制优先，失败回退 go install）
-        tools_list=""
-        if [ -n "${TOOLS}" ]; then
-          for tool in $(printf '%s' "${TOOLS}" | tr ',' ' '); do
-            case "${tool}" in
-              task) tools_list="${tools_list:+${tools_list} }task:${TASK_CLI_PIN}" ;;
-              nsis)
-                # NSIS 由专用 Windows 步骤安装（见 Install NSIS），不进 install 命令
-                if [ "${RUNNER_OS:-}" != "Windows" ]; then
-                  echo "::warning::tools 里的 nsis 只在 Windows 上安装，当前 runner.os=${RUNNER_OS:-unknown}，已跳过"
-                fi
-                ;;
-              *)
-                echo "::error::tools 只支持 task / nsis，收到：${tool}"
-                exit 1
-                ;;
-            esac
-          done
-        fi
-
-        # 追加规则：tools 的安装串在默认安装之后（不覆盖默认安装）
-        if [ -n "${tools_list}" ]; then
-          for _entry in ${tools_list}; do
-            _name="${_entry%%:*}"
-            _pin="${_entry#*:}"
-            install_cmd="${install_cmd:+${install_cmd} && }bash \"\$GITHUB_ACTION_PATH/scripts/install-tool.sh\" ${_name} ${_pin}"
-          done
-        fi
-
-        # package=true 且 package 命令非空时，把 build 与 package 用 && 串成一条命令
-        if [ "${PACKAGE}" = "true" ]; then
-          if [ -n "${package_cmd}" ]; then
-            build_cmd="${build_cmd} && ${package_cmd}"
-          else
-            echo "::notice::package=true，但 ${FRAMEWORK} 没有默认 package 命令且未传 package-command，跳过打包"
-          fi
-        fi
-
-        # GITHUB_OUTPUT 多行安全写入（覆盖命令允许含换行）
-        write_output() {
-          _key=$1
-          _value=$2
-          _delim="__GO_GUI_BUILD_${_key}_$$_${RANDOM}__"
-          {
-            printf '%s<<%s\n' "${_key}" "${_delim}"
-            printf '%s\n' "${_value}"
-            printf '%s\n' "${_delim}"
-          } >>"${GITHUB_OUTPUT}"
-        }
-        write_output build "${build_cmd}"
-        write_output install "${install_cmd}"
-        write_output package "${package_cmd}"
-        write_output image_repo "${image_repo}"
-        write_output setup_only "${SETUP_ONLY}"
-        write_output tools_list "${tools_list}"
-        # NSIS 缓存键：版本号；latest 时带 ISO 周戳，避免永远用第一次下到的版本
-        case "${NSIS_VERSION:-latest}" in
-          '' | latest) nsis_key="latest-$(date -u +%G-%V)" ;;
-          *) nsis_key="${NSIS_VERSION}" ;;
-        esac
-        write_output nsis_cache_key "${nsis_key}"
-        # 缓存键：framework + 全部 pin + tools；有 latest 时按 ISO 周换键，
-        # 否则缓存的二进制会把 latest 冻在第一次装到的版本上。
-        tools_key="$(printf '%s' "${TOOLS}" | tr -c '[:alnum:]' '-')"
-        week=""
-        case "${WAILS3_CLI_PIN}${WAILS2_CLI_PIN}${FYNE_CLI_PIN}${MYGO_CLI_PIN}${ASUKA_CLI_PIN}${NSGO_CLI_PIN}${VIVA_CLI_PIN}${TASK_CLI_PIN}" in
-          *latest*) week="-$(date -u +%G-%V)" ;;
-        esac
-        write_output cli_cache_key "${FRAMEWORK}-${WAILS3_CLI_PIN}-${WAILS2_CLI_PIN}-${FYNE_CLI_PIN}-${MYGO_CLI_PIN}-${ASUKA_CLI_PIN}-${NSGO_CLI_PIN}-${VIVA_CLI_PIN}-${FNPACK_CLI_PIN}-${TASK_CLI_PIN}-${tools_key}${week}"
-
-        echo "build:   ${build_cmd}"
-        echo "install: ${install_cmd:-<空>}"
-        echo "package: ${package_cmd:-<空>}"
-        echo "image:   ${image_repo}"
-
-    # ---------- 2. Linux 分支：docker run 复用变体镜像 ----------
-    # 用 run: docker run 执行命令，而不是用 uses 直接引用镜像：uses 的镜像引用
-    # 不支持表达式拼动态 tag，而镜像 tag/digest 必须由输入传入。
-    # --entrypoint 覆盖镜像自带 ENTRYPOINT 后执行命令字符串；容器 shell 是可覆盖点
-    #（container-shell），debian 系默认 /bin/bash -lc，alpine 传 /bin/sh -c。
-    # 可选扩展点：wails3 task setup:docker / fyne-cross 等交叉编译需要
-    # docker-in-docker，本 action 不启用、也不假设容器内有 docker，需要时调用方自编排。
-    # 执行：仅 Linux 构建模式（runner.os == 'Linux' 且 setup-only != true）
-    - name: Build in container (Linux)
-      if: runner.os == 'Linux' && inputs.setup-only != 'true'
-      shell: bash
-      env:
-        IMAGE_REPO: ${{ steps.commands.outputs.image_repo }}
-        IMAGE_TAG: ${{ inputs.image-tag }}
-        WORKING_DIRECTORY: ${{ inputs.working-directory }}
-        CONTAINER_SHELL: ${{ inputs.container-shell }}
-        BUILD_CMD: ${{ steps.commands.outputs.build }}
-        TOOLS_LIST: ${{ steps.commands.outputs.tools_list }}
-      run: |
-        set -euo pipefail
-
-        command -v docker >/dev/null 2>&1 \
-          || { echo "::error::Linux 分支需要 Docker，但 runner 上没有 docker 命令"; exit 1; }
-
-        # 镜像引用：仓库根路径由 Resolve 步骤按 framework 派生（image_repo 输出），
-        # 这里只负责组合 tag / digest
-        image_repo="${IMAGE_REPO}"
-        case "${IMAGE_TAG}" in
-          sha256:*)  image_ref="${image_repo}@${IMAGE_TAG}" ;;
-          @sha256:*) image_ref="${image_repo}${IMAGE_TAG}" ;;
-          *)         image_ref="${image_repo}:${IMAGE_TAG}" ;;
-        esac
-
-        # 容器内工作目录 = 挂载点 /workspace + working-directory 拼接
-        #（working-directory != '.' 时不能硬写 /workspace）
-        wd="${WORKING_DIRECTORY%/}"
-        while [ "${wd#./}" != "${wd}" ]; do wd="${wd#./}"; done
-        if [ -z "${wd}" ] || [ "${wd}" = "." ]; then
-          container_wd="/workspace"
-        else
-          container_wd="/workspace/${wd}"
-        fi
-
-        # container-shell 按空白拆成 argv：首词是可执行文件，其余是参数（如 -lc），
-        # 最后追加命令字符串。例：/bin/bash -lc → bash -lc '<命令>'；
-        # 自定义 ENTRYPOINT（如 tini）可传 'tini -- /bin/bash -lc'。
-        set -f
-        # shellcheck disable=SC2086  # 有意按空白拆词
-        set -- ${CONTAINER_SHELL}
-        set +f
-        [ "$#" -ge 1 ] || { echo "::error::container-shell 不能为空"; exit 1; }
-        shell_bin="$1"
-        shift
-
-        # tools 指定的工具在容器内先装：scripts 目录只读挂载到 /opt/go-gui-tools
-        if [ -n "${TOOLS_LIST}" ]; then
-          for _entry in ${TOOLS_LIST}; do
-            _name="${_entry%%:*}"
-            _pin="${_entry#*:}"
-            BUILD_CMD="sh /opt/go-gui-tools/install-tool.sh ${_name} ${_pin} && ${BUILD_CMD}"
-          done
-        fi
-
-        echo "镜像 ${image_ref}；容器内工作目录 ${container_wd}"
-        # 把 CI / GITHUB_ACTIONS 带进容器，并显式打开 git 包装脚本的 safe.directory
-        # 登记（镜像里该项默认关闭；工作区是 runner 用户的 bind mount，容器内是 root）
-        docker run --rm \
-          -v "${GITHUB_WORKSPACE}:/workspace" \
-          -v "${GITHUB_ACTION_PATH}/scripts:/opt/go-gui-tools:ro" \
-          -w "${container_wd}" \
-          -e CGO_ENABLED=1 \
-          -e CI \
-          -e GITHUB_ACTIONS \
-          -e GIT_SHIM_SAFE_DIRECTORY=true \
-          --entrypoint "${shell_bin}" \
-          "${image_ref}" "$@" "${BUILD_CMD}"
-
-    # ---------- 3. 原生分支：检查 Go → install → build ----------
-    # macOS / Windows 跑不了 Linux 容器，直接在原生 runner 上执行同一份命令字符串，
-    # 保证产物可签名、可打包。
+    # ---------- 2. 全平台原生：检查 Go → install → build ----------
+    # Linux / macOS / Windows 都在原生 runner 上执行同一份命令字符串：
+    # 检查 Go → 装 CLI → 执行命令 → 上传产物。不拉镜像、不起容器。
     # Go 不由本 action 管理：有就用，没有就报错（版本不管，调用方自己决定）
-    # 执行：macOS / Windows（构建或 setup-only），以及 Linux 的 setup-only
+    # 执行：所有平台、所有模式
     - name: Check Go
       id: go-check
-      if: runner.os != 'Linux' || inputs.setup-only == 'true'
       shell: bash
-      run: |
-        set -euo pipefail
-        if ! command -v go >/dev/null 2>&1; then
-          echo "::error::没有找到 go。本 action 不安装 Go：请先自行准备（如 actions/setup-go），或换用自带 Go 的 runner / 本仓库镜像"
-          exit 1
-        fi
-        # 缓存与 PATH 都用实际的 GOPATH/bin（不写死 ~/go，兼容自定义 GOPATH）
-        gobin="$(go env GOPATH)/bin"
-        {
-          printf 'gobin=%s\n' "${gobin}"
-        } >>"${GITHUB_OUTPUT}"
-        echo "go=$(go env GOVERSION 2>/dev/null | sed 's/^go//')  bin=${gobin}"
+      run: bash "${GITHUB_ACTION_PATH}/scripts/action/check-go.sh"
 
     # 缓存已装好的 CLI 二进制：命中就直接跳过下面的安装（编译 CLI 是耗时大头）
-    # 执行：同 Check Go，且 cache=true（默认关闭）
+    # 执行：所有平台，且 cache=true（默认关闭）
     - name: Cache CLI binaries
       id: cli-cache
-      if: (runner.os != 'Linux' || inputs.setup-only == 'true') && inputs.cache == 'true'
+      if: inputs.cache == 'true'
       uses: actions/cache@v6
       with:
         # 框架 CLI 与 tools 的二进制都装在同一个 GOPATH/bin 下（task 等），一起缓存
@@ -472,74 +164,23 @@ runs:
     #     的 post 步骤会用重装后的好内容重新保存同一 key。
     #     删除缓存需要调用方 workflow 的 GITHUB_TOKEN 带 actions: write 权限；没有时
     #     只告警不阻断（本次运行仍会重装，但坏缓存还在，请调用方补权限后重跑）。
-    # 执行：同 Check Go，且 cache=true（未开缓存时无需校验）
+    # 执行：所有平台，且 cache=true（未开缓存时无需校验）
     - name: Verify CLI binaries
       id: cli-verify
-      if: (runner.os != 'Linux' || inputs.setup-only == 'true') && inputs.cache == 'true'
+      if: inputs.cache == 'true'
       shell: bash
       env:
         FRAMEWORK: ${{ inputs.framework }}
         GOBIN_DIR: ${{ steps.go-check.outputs.gobin }}
         CACHE_KEY: go-gui-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.commands.outputs.cli_cache_key }}
+        CACHE_HIT: ${{ steps.cli-cache.outputs.cache-hit }}
         GH_TOKEN: ${{ github.token }}
-      run: |
-        set -euo pipefail
-        # 框架对应的 CLI 二进制名；gio / golang 没有 CLI，跳过校验
-        case "${FRAMEWORK}" in
-          wails3) bin_name=wails3 ;;
-          wails2) bin_name=wails ;;
-          fyne)   bin_name=fyne ;;
-          mygo)   bin_name=mygo ;;
-          fnpack) bin_name=fnpack ;;
-          asuka)  bin_name=asuka ;;
-          nsgo)   bin_name=nsgo ;;
-          viva)   bin_name=viva ;;
-          gio | golang) bin_name='' ;;
-          *) bin_name='' ;;
-        esac
-        if [ -z "${bin_name}" ]; then
-          echo "missing=false" >>"${GITHUB_OUTPUT}"
-          exit 0
-        fi
-        if [ "${RUNNER_OS}" = "Windows" ]; then
-          target="${GOBIN_DIR}/${bin_name}.exe"
-        else
-          target="${GOBIN_DIR}/${bin_name}"
-        fi
-        if [ -f "${target}" ]; then
-          echo "missing=false" >>"${GITHUB_OUTPUT}"
-          echo "CLI 校验通过：${target}"
-          exit 0
-        fi
-        echo "missing=true" >>"${GITHUB_OUTPUT}"
-        echo "::warning::CLI 缓存命中但 ${target} 不存在（坏缓存），本次将重新安装"
-        # 仅当本次确实命中过缓存时才需要删除坏缓存；未命中（缓存缺失/未保存过）则无需删
-        if [ "${{ steps.cli-cache.outputs.cache-hit }}" != "true" ]; then
-          exit 0
-        fi
-        echo "删除坏缓存: ${CACHE_KEY}"
-        http="$(curl -fsS -o /dev/null -w '%{http_code}' -X DELETE \
-          -H "Authorization: Bearer ${GH_TOKEN}" \
-          -H "Accept: application/vnd.github+json" \
-          -G --data-urlencode "key=${CACHE_KEY}" \
-          "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/caches" || true)"
-        case "${http}" in
-          204)
-            echo "✓ 已删除坏缓存（本次重装后 post 步骤会保存新缓存）"
-            ;;
-          403)
-            echo "::warning::删除坏缓存被拒（HTTP=403）：调用方 workflow 的 permissions 需要加 actions: write。" \
-              "本次仍会重装 CLI，但坏缓存未删除，之后的运行还会命中它，请补权限后重跑"
-            ;;
-          *)
-            echo "::warning::删除坏缓存失败（HTTP=${http}），本次仍会重装 CLI；坏缓存未删除，之后可能再次命中"
-            ;;
-        esac
+      run: bash "${GITHUB_ACTION_PATH}/scripts/action/verify-cli-binaries.sh"
 
-    # 执行：同 Check Go，且有安装命令、缓存未命中或校验发现坏缓存
+    # 执行：所有平台，且有安装命令、缓存未命中或校验发现坏缓存
     - name: Install CLI
-      if: steps.commands.outputs.install != '' && (runner.os != 'Linux' || inputs.setup-only == 'true') && (steps.cli-cache.outputs.cache-hit
-        != 'true' || steps.cli-verify.outputs.missing == 'true')
+      if: steps.commands.outputs.install != '' && (steps.cli-cache.outputs.cache-hit != 'true' || steps.cli-verify.outputs.missing
+        == 'true')
       shell: ${{ inputs.native-shell }}
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -547,19 +188,12 @@ runs:
       run: ${{ steps.commands.outputs.install }}
 
     # setup-go 式体验：把 CLI 所在目录写进 GITHUB_PATH，后续步骤可直接用
-    # 执行：同 Check Go（原生平台，或 Linux 的 setup-only）
+    # 执行：所有平台
     - name: Export CLI path
-      if: runner.os != 'Linux' || inputs.setup-only == 'true'
       shell: bash
       env:
         GOBIN_DIR: ${{ steps.go-check.outputs.gobin }}
-      run: |
-        set -euo pipefail
-        echo "${GOBIN_DIR}" >>"${GITHUB_PATH}"
-        echo "已把 ${GOBIN_DIR} 加入 PATH（后续步骤可用 CLI）"
-        if [ "${RUNNER_OS}" = "Linux" ]; then
-          echo "::warning::Linux runner 上没有 GTK/WebKit 等 GUI 系统库：setup-only 只装 CLI，wails / fyne / gio 的编译仍需要这些库，请自备（或只用纯 Go 的 framework）"
-        fi
+      run: bash "${GITHUB_ACTION_PATH}/scripts/action/export-cli-path.sh"
 
     # 执行：仅 Windows，且 tools 含 nsis、cache=true
     - name: Cache NSIS
@@ -580,79 +214,26 @@ runs:
         pwsh -NoProfile -File "$env:GITHUB_ACTION_PATH/scripts/install-nsis.ps1"
 
     # 装完（或命中缓存）把实际版本打进日志，方便核对 pin / 缓存内容
-    # 执行：同 Check Go（缓存命中也会打印）
+    # 执行：所有平台（缓存命中也会打印）
     - name: Print CLI versions
-      if: runner.os != 'Linux' || inputs.setup-only == 'true'
       shell: bash
       # 第二层保险：即使脚本意外失败，也不让 action / 工作流失败
       continue-on-error: true
       env:
         FRAMEWORK: ${{ inputs.framework }}
         TOOLS: ${{ inputs.tools }}
-      run: |
-        # 纯信息步骤：绝不让构建失败。GitHub 的 bash 包装器默认带 -e（-o pipefail），
-        # 探测命令返回非 0 会把整步干掉，所以这里关掉 -e 和 -u，末尾再 exit 0。
-        set +eu
-        set -o pipefail
+      run: bash "${GITHUB_ACTION_PATH}/scripts/action/print-cli-versions.sh"
 
-        show() {
-          _bin="$1"
-          if ! command -v "${_bin}" >/dev/null 2>&1; then
-            printf '  %-10s 未安装\n' "${_bin}"
-            return 0
-          fi
-          # makensis 只认 -VERSION（version / --version 都会报错或进入编译流程）
-          if [ "${_bin}" = "makensis" ]; then
-            _out="$(makensis -VERSION 2>&1)"
-            printf '  %-10s %s\n' "${_bin}" "${_out:-（版本未知）}"
-            return 0
-          fi
-          # 各 CLI 的版本命令不统一（wails3 只认 version，task 只认 --version），
-          # 而且有的 CLI 打完版本仍返回非 0（wails3 version 会返回 200）；
-          # 所以先看输出里有没有版本号，再看退出码。
-          for _form in version --version -v; do
-            _out="$("${_bin}" "${_form}" 2>&1)"
-            _rc=$?
-            if printf '%s' "${_out}" | grep -qiE 'v?[0-9]+\.[0-9]+'; then
-              printf '  %-10s %s\n' "${_bin}" "$(printf '%s' "${_out}" | head -n 1)"
-              return 0
-            fi
-            if [ "${_rc}" -eq 0 ] && [ -n "${_out}" ]; then
-              printf '  %-10s %s\n' "${_bin}" "$(printf '%s' "${_out}" | head -n 1)"
-              return 0
-            fi
-          done
-          printf '  %-10s (版本未知)\n' "${_bin}"
-          return 0
-        }
-        echo "--- 工具版本 ---"
-        case "${FRAMEWORK}" in
-          wails3) show wails3 ;;
-          wails2) show wails ;;
-          fyne) show fyne ;;
-          mygo) show mygo ;;
-          fnpack) show fnpack ;;
-          # asuka 没有 version 子命令，show 的三个探测形式只会拿到 usage
-          asuka) echo '  asuka      无 version 子命令，版本用 go version -m 读取' ;;
-          nsgo) show nsgo ;;
-          viva) show viva ;;
-          gio | golang) : ;;
-        esac
-        case ",${TOOLS}," in *,task,*) show task ;; esac
-        case ",${TOOLS}," in *,nsis,*) show makensis ;; esac
-        show go
-        exit 0
-
-    # 执行：仅 macOS / Windows 构建模式（runner.os != 'Linux' 且 setup-only != true）
-    - name: Build (native)
-      if: runner.os != 'Linux' && inputs.setup-only != 'true'
+    # 执行：所有平台构建模式（setup-only != true）
+    - name: Build
+      if: inputs.setup-only != 'true'
       shell: ${{ inputs.native-shell }}
       working-directory: ${{ inputs.working-directory }}
       env:
         CGO_ENABLED: '1'
       run: ${{ steps.commands.outputs.build }}
 
-    # ---------- 4. 计算 artifact 名称与路径 ----------
+    # ---------- 3. 计算 artifact 名称与路径 ----------
     # 执行：非 setup-only（三平台构建模式）
     - name: Compute artifact name
       id: artifact
@@ -663,26 +244,9 @@ runs:
         ARTIFACT_NAME: ${{ inputs.artifact-name }}
         BIN_DIR: ${{ inputs.bin-dir }}
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
-      run: |
-        set -euo pipefail
-        if [ -n "${ARTIFACT_NAME}" ]; then
-          name="${ARTIFACT_NAME}"
-        else
-          name="${FRAMEWORK}-${RUNNER_OS}"
-        fi
-        wd="${WORKING_DIRECTORY%/}"
-        if [ -z "${wd}" ] || [ "${wd}" = "." ]; then
-          path="${BIN_DIR}"
-        else
-          path="${wd}/${BIN_DIR}"
-        fi
-        {
-          printf 'name=%s\n' "${name}"
-          printf 'path=%s\n' "${path}"
-        } >>"${GITHUB_OUTPUT}"
-        echo "artifact ${name} ← ${path}"
+      run: bash "${GITHUB_ACTION_PATH}/scripts/action/compute-artifact-name.sh"
 
-    # ---------- 5. 上传产物 ----------
+    # ---------- 4. 上传产物 ----------
     # 执行：非 setup-only（三平台构建模式）
     - name: Upload artifact
       if: inputs.setup-only != 'true'

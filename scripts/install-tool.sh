@@ -17,12 +17,88 @@ tool="${1:?用法: install-tool.sh <tool> [pin]}"
 pin="${2:-latest}"
 
 # ---------- 工具表：新增工具只改这里 ----------
+# repo / asset 留空 = 跳过二进制下载，直接 go install（跨平台最稳，不猜资产名）。
+# 与镜像 Dockerfile.golang 的 Go 工具链对齐；非 Go 工具（upx / node / npm 包）不在这里。
+repo=""
+asset=""
 case "${tool}" in
   task)
     repo="go-task/task"                          # GitHub 仓库（下载二进制）
     module="github.com/go-task/task/v3/cmd/task" # go install 兜底用的包路径
     bin="task"                                   # 二进制名（Windows 自动加 .exe）
     asset='task_${os}_${arch}.${ext}'            # 资产名模板
+    ;;
+  nfpm)
+    module="github.com/goreleaser/nfpm/v2/cmd/nfpm"
+    bin="nfpm"
+    ;;
+  goreleaser)
+    module="github.com/goreleaser/goreleaser/v2/cmd/goreleaser"
+    bin="goreleaser"
+    ;;
+  ent | entc)
+    module="entgo.io/ent/cmd/${tool}"
+    bin="${tool}"
+    ;;
+  sqlc)
+    module="github.com/sqlc-dev/sqlc/cmd/sqlc"
+    bin="sqlc"
+    ;;
+  golangci-lint)
+    module="github.com/golangci/golangci-lint/v2/cmd/golangci-lint"
+    bin="golangci-lint"
+    ;;
+  govulncheck)
+    module="golang.org/x/vuln/cmd/govulncheck"
+    bin="govulncheck"
+    ;;
+  shfmt)
+    module="mvdan.cc/sh/v3/cmd/shfmt"
+    bin="shfmt"
+    ;;
+  dockerfmt)
+    module="github.com/reteps/dockerfmt"
+    bin="dockerfmt"
+    ;;
+  yamlfmt)
+    module="github.com/google/yamlfmt/cmd/yamlfmt"
+    bin="yamlfmt"
+    ;;
+  gojq)
+    module="github.com/itchyny/gojq/cmd/gojq"
+    bin="gojq"
+    ;;
+  sql-formatter)
+    module="github.com/wasilibs/go-sql-formatter/v15/cmd/sql-formatter"
+    bin="sql-formatter"
+    ;;
+  gotestsum)
+    module="gotest.tools/gotestsum"
+    bin="gotestsum"
+    ;;
+  markdownfmt)
+    module="github.com/Kunde21/markdownfmt/v3/cmd/markdownfmt"
+    bin="markdownfmt"
+    ;;
+  jsonfmt)
+    module="github.com/mitranim/jsonfmt/jsonfmt"
+    bin="jsonfmt"
+    ;;
+  gocover-cobertura)
+    module="github.com/boumenot/gocover-cobertura"
+    bin="gocover-cobertura"
+    ;;
+  gcov2lcov)
+    module="github.com/jandelgado/gcov2lcov"
+    bin="gcov2lcov"
+    ;;
+  gh)
+    module="github.com/cli/cli/v2/cmd/gh"
+    bin="gh"
+    ;;
+  hugo)
+    module="github.com/gohugoio/hugo"
+    bin="hugo"
     ;;
   *)
     echo "::error::install-tool.sh 不支持的工具：${tool}" >&2
@@ -38,16 +114,20 @@ cleanup() { if [ -n "${tmp}" ]; then rm -rf "${tmp}"; fi; }
 trap cleanup EXIT INT TERM
 
 # ---------- latest → 最新 release tag（releases/latest 的 302，免 API 限速）----------
-case "${pin}" in
-  '' | latest)
-    resolved="$(curl -fsSL -o /dev/null -w '%{url_effective}' \
-      "https://github.com/${repo}/releases/latest" 2>/dev/null | sed 's|.*/tag/||')"
-    case "${resolved}" in
-      v[0-9]*) pin="${resolved}" ;;
-      *) echo "::warning::无法解析 ${repo} 最新版本，直接走 go install" ;;
-    esac
-    ;;
-esac
+# 只有配了 repo / asset 的工具才需要解析具体 tag（二进制下载 URL 要带版本号）；
+# 纯 go install 工具直接把 latest 交给 go 解析，跳过这一步。
+if [ -n "${repo}" ]; then
+  case "${pin}" in
+    '' | latest)
+      resolved="$(curl -fsSL -o /dev/null -w '%{url_effective}' \
+        "https://github.com/${repo}/releases/latest" 2>/dev/null | sed 's|.*/tag/||')"
+      case "${resolved}" in
+        v[0-9]*) pin="${resolved}" ;;
+        *) echo "::warning::无法解析 ${repo} 最新版本，直接走 go install" ;;
+      esac
+      ;;
+  esac
+fi
 
 # ---------- 平台 / 架构 / 包格式 ----------
 os="$(uname -s 2>/dev/null | tr '[:upper:]' '[:lower:]')"
@@ -66,8 +146,8 @@ else
   target="${bin}"
 fi
 
-# ---------- 1. 二进制优先 ----------
-if [ -n "${os}" ] && [ -n "${pin}" ]; then
+# ---------- 1. 二进制优先（仅配置了 asset 的工具）----------
+if [ -n "${asset}" ] && [ -n "${os}" ] && [ -n "${pin}" ]; then
   eval "asset_name=\"${asset}\""
   url="https://github.com/${repo}/releases/download/${pin}/${asset_name}"
   tmp="$(mktemp -d)"
