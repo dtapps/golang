@@ -280,7 +280,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     || go install -v github.com/goreleaser/nfpm/v2/cmd/nfpm@${NFPM_VERSION}; \
     echo "[${TARGETPLATFORM:-unknown}] ==> nfpm 安装完成 (${NFPM_VERSION})"; \
     install-tool goreleaser "${GORELEASER_VERSION}" \
-    || go install -v github.com/goreleaser/goreleaser/v2/cmd/goreleaser@${GORELEASER_VERSION}; \
+    || go install -v github.com/goreleaser/goreleaser/v2@${GORELEASER_VERSION}; \
     echo "[${TARGETPLATFORM:-unknown}] ==> goreleaser 安装完成 (${GORELEASER_VERSION})"; \
     install-tool sqlc "${SQLC_VERSION}" \
     || go install -v github.com/sqlc-dev/sqlc/cmd/sqlc@${SQLC_VERSION}; \

@@ -33,7 +33,7 @@ case "${tool}" in
     bin="nfpm"
     ;;
   goreleaser)
-    module="github.com/goreleaser/goreleaser/v2/cmd/goreleaser"
+    module="github.com/goreleaser/goreleaser/v2"
     bin="goreleaser"
     ;;
   ent | entc)
