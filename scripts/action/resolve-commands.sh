@@ -109,7 +109,7 @@ case "${FRAMEWORK}" in
     # 与镜像 Dockerfile.mygo 一致：native 构建要走 mygo CLI，没装就 command not found；
     # mygo init 默认生成的 Web 模板跑 bun run ...，bun 也一起装（镜像走 npm -g）。
     default_build="go build ./..."
-    default_install="go install github.com/egoist/mygo/cmd/mygo@${MYGO_CLI_PIN} && npm install -g --no-fund --no-audit bun@${BUN_CLI_PIN}"
+    default_install="go install github.com/egoist/mygo/cmd/mygo@${MYGO_CLI_PIN} && npm install -g --no-fund --no-audit --allow-scripts=bun bun@${BUN_CLI_PIN}"
     default_package=""
     ;;
   fnpack)
