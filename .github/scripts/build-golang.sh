@@ -262,13 +262,35 @@ set -u
 # 每个来源单独解析，失败只影响自己（告警写到 stderr），不让整段解析崩掉。
 # 为什么：以前任何一项失败都 exit 1，导致所有工具一起回退 latest，层缓存键
 # 永远是 latest、工具再也升不上去；按项隔离后，坏一个源只丢它自己的版本。
+
+# 取最高版本。RESOLVE_PRE=yes（基座是 Go 预发布）时连 rc / beta 一起算：
+#   · @latest 永远不返回预发布，只能拿 -versions 列表自己挑；
+#   · 列表里混着 v2.21.0-ed8efe6a-nightly 这类 nightly / 伪版本，必须滤掉，
+#     否则挑到的是 nightly 而不是 rc；
+#   · semver 顺序：同一 base 下 正式版 > rc > beta > alpha，rc10 > rc2（按数字比）。
+pick_highest() (
+  awk '{
+    v=$0; sub(/^v/, "", v)
+    if (v !~ /^[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta|alpha)\.?[0-9]+)?$/) next
+    n=split(v, a, "-"); base=a[1]; pre=(n > 1 ? a[2] : "")
+    split(base, b, ".")
+    kind=pre; num=0
+    if (pre != "") { num=pre; gsub(/[^0-9]/, "", num); gsub(/[0-9.]/, "", kind) }
+    printf "%05d %05d %05d %d %s %05d %s\n", b[1], b[2], b[3], (pre == "" ? 1 : 0), (kind == "" ? "stable" : kind), num, $0
+  }' | sort -k1,1n -k2,2n -k3,3n -k4,4n -k5,5 -k6,6n | tail -n 1 | awk '{print $NF}'
+)
+
 for pair in ${GO_TOOL_MODULES}; do
   var="${pair%%=*}"
   mod="${pair#*=}"
-  ver="$(go list -m -f '{{.Version}}' "${mod}@latest" 2>/dev/null || true)"
+  if [ "${RESOLVE_PRE:-no}" = "yes" ]; then
+    ver="$(go list -m -versions "${mod}" 2>/dev/null | tr ' ' '\n' | pick_highest || true)"
+  else
+    ver="$(go list -m -f '{{.Version}}' "${mod}@latest" 2>/dev/null || true)"
+  fi
   case "${ver}" in
   v[0-9]*) printf '%s=%s\n' "${var}" "${ver}" ;;
-  *) echo "无法解析 ${var}（${mod}@latest → ${ver:-空}），该工具本次用 latest" >&2 ;;
+  *) echo "无法解析 ${var}（${mod} → ${ver:-空}），该工具本次用 latest" >&2 ;;
   esac
 done
 
@@ -323,6 +345,7 @@ RESOLVE_EOF
   rm -f "${resolve_tmp}"
   set -- --rm \
     -e "GO_TOOL_MODULES=${GO_TOOL_MODULES}" \
+    -e "RESOLVE_PRE=${PRE_RELEASE:-no}" \
     -e "GITHUB_MIRROR=" \
     -e "NODE_MIRROR=" \
     -e "NPM_REGISTRY=${NPM_REGISTRY}"
@@ -407,8 +430,8 @@ fi
 case "$version" in
   '' | latest) : ;;
   *)
-    printf '%s' "${version}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$' \
-      || die "version 只接受 1.27 / 1.27.3，收到：${version}"
+    printf '%s' "${version}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)?$' \
+      || die "version 只接受 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2，收到：${version}"
     ;;
 esac
 
@@ -428,14 +451,21 @@ GO_REF="${GO_VERSION}-${DEBIAN_VERSION}"
 # ---------- 3. 解析基座的实际 Go 版本与 digest ----------
 info "解析基座 golang:${GO_REF} 的实际版本"
 GO_REAL="$(docker run --rm "golang:${GO_REF}" go version 2>/dev/null \
-  | sed -n 's/^go version go\([0-9][0-9.]*\) .*/\1/p' || true)"
-printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
-  || die "无法解析 golang:${GO_REF} 的 Go 版本（得到：${GO_REAL:-空}），检查 Docker 服务与网络"
+  | sed -n 's/^go version go\([^[:space:]]*\) .*/\1/p' || true)"
+# 预发布同样走这条解析：golang:1.28rc1-trixie 的 go version 输出是 go1.28rc1
+printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)?$' \
+  || die "无法解析 golang:${GO_REF} 的 Go 版本（得到：${GO_REAL:-空}）：确认该 tag 存在，且 Docker 服务与网络正常"
 BASE_DIGEST="$(docker buildx imagetools inspect "golang:${GO_REF}" \
   --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
 [ -n "${BASE_DIGEST}" ] || BASE_DIGEST="unknown"
-# 滚动 minor 固定取 major.minor（1.27.3 → 1.27）
-MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2)"
+# 滚动 minor 固定取 major.minor（1.27.3 → 1.27，1.28rc1 → 1.28）
+MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2 | sed 's/[^0-9.].*$//')"
+# 预发布（1.28rc1 / 1.28beta2）只推 <go 版本> 与单架构标签：<major.minor> / latest
+# 是正式版的位置，不能被 RC 顶掉。
+case "${GO_REAL}" in
+  *rc[0-9]* | *beta[0-9]*) PRE_RELEASE=yes ;;
+  *) PRE_RELEASE=no ;;
+esac
 
 # ---------- 3.1 解析工具版本（层缓存的前提） ----------
 # 把 latest 变成具体版本号再传给 Dockerfile，缓存键才会跟着版本走。
@@ -477,6 +507,7 @@ info "GO_REF       golang:${GO_REF}"
 info "GO_REAL      ${GO_REAL}"
 info "BASE_DIGEST  ${BASE_DIGEST}"
 info "MINOR        ${MINOR}"
+info "PRE_RELEASE  ${PRE_RELEASE}"
 info "STAMP        ${STAMP}"
 info "SOURCE       ${IMAGE_SOURCE}"
 info "BUILD_DATE   ${BUILD_DATE}"
@@ -757,11 +788,15 @@ label_version="$(docker image inspect \
   || die "golang OCI label 校验失败：org.opencontainers.image.version=${label_version:-<空>}，期望 ${STAMP}"
 
 # ---------- 11. 提升可变标签（冒烟通过后才动） ----------
-for tag in "${MINOR}" latest; do
-  create_tag_with_retry "${IMAGE}:${tag}" "${IMAGE}:${STAMP}" \
-    || die "提升 ${IMAGE}:${tag} 失败（已重试 3 次）"
-  info "提升 ${IMAGE}:${tag} → ${STAMP}"
-done
+if [ "${PRE_RELEASE}" = "yes" ]; then
+  info "预发布 ${STAMP}：只保留 ${IMAGE}:${STAMP} 与单架构标签，不提升 ${MINOR} / latest"
+else
+  for tag in "${MINOR}" latest; do
+    create_tag_with_retry "${IMAGE}:${tag}" "${IMAGE}:${STAMP}" \
+      || die "提升 ${IMAGE}:${tag} 失败（已重试 3 次）"
+    info "提升 ${IMAGE}:${tag} → ${STAMP}"
+  done
+fi
 
 # ---------- 12. 汇总元数据 ----------
 GOLANG_DIGEST_SHORT="$(printf '%s' "${GOLANG_INDEX_DIGEST#sha256:}" | cut -c1-12)"
