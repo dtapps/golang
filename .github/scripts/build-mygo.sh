@@ -670,11 +670,11 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     done
     # 用户应用可能带 cgo 绑定，编译期要用这些 .pc 文件（GTK3 + WebKitGTK 4.1 +
     # GL / X11 / Wayland），装包时断言过，这里再确认一次没被清理掉
-    for pc in gtk+-3.0 webkit2gtk-4.1 gl x11 xrandr xcursor xinerama xi xxf86vm wayland-client xkbcommon; do
+    for pc in gtk+-3.0 webkit2gtk-4.1 gtk4 webkitgtk-6.0 gl x11 xrandr xcursor xinerama xi xxf86vm wayland-client xkbcommon; do
       pkg-config --exists "$pc" || fail="$fail pkg:$pc"
     done
     # 运行期 mygo 用 purego dlopen 这些库，编译期装包和运行期加载是两回事，都要验
-    for lib in libgtk-3.so.0 libwebkit2gtk-4.1.so.0 libayatana-appindicator3.so.1 libglib-2.0.so.0; do
+    for lib in libgtk-3.so.0 libwebkit2gtk-4.1.so.0 libgtk-4.so.1 libwebkitgtk-6.0.so.4 libayatana-appindicator3.so.1 libglib-2.0.so.0; do
       ldconfig -p | grep -q "$lib" || fail="$fail lib:$lib"
     done
     command -v mygo >/dev/null 2>&1 || fail="$fail bin:mygo"

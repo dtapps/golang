@@ -57,6 +57,8 @@ RUN set -eux; \
     libgtk-3-dev \
     libwebkit2gtk-4.1-dev \
     libayatana-appindicator3-dev \
+    libgtk-4-dev \
+    libwebkitgtk-6.0-dev \
     libgl1-mesa-dev \
     xorg-dev \
     libwayland-dev \
@@ -85,6 +87,8 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*; \
     pkg-config --exists gtk+-3.0; \
     pkg-config --exists webkit2gtk-4.1; \
+    pkg-config --exists gtk4; \
+    pkg-config --exists webkitgtk-6.0; \
     pkg-config --exists gl; \
     pkg-config --exists x11; \
     pkg-config --exists xrandr; \
@@ -96,6 +100,8 @@ RUN set -eux; \
     pkg-config --exists xkbcommon; \
     ldconfig -p | grep -q 'libgtk-3\.so\.0'; \
     ldconfig -p | grep -q 'libwebkit2gtk-4\.1\.so'; \
+    ldconfig -p | grep -q 'libgtk-4\.so\.1'; \
+    ldconfig -p | grep -q 'libwebkitgtk-6\.0\.so\.4'; \
     ldconfig -p | grep -q 'libayatana-appindicator3\.so\.1'; \
     command -v Xvfb; \
     echo "[${TARGETPLATFORM:-unknown}] --- apt 包版本 ---"; \
