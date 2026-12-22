@@ -243,11 +243,11 @@ GitHub 的 Dockerfile 直连官方源（Go / APT / npm / 下载源都不设镜�
 
 </details>
 
-## 下载量统计图
+<!-- ## 下载量统计图
 
 <details>
 <summary><b>点击展开查看图表</b></summary>
 
 [![下载量统计图](https://release-monitor.com/chart/dtapps/golang.svg?stable=5)](https://release-monitor.com/#/dtapps/golang)
 
-</details>
+</details> -->
