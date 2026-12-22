@@ -398,7 +398,7 @@ if [ -z "${version}" ]; then
       | sed -n 's/^go version go\([^[:space:]]*\) .*/\1/p' || true)"
     if printf '%s' "${RC_REAL}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)?$'; then
       GO_VERSION="${NEXT_MINOR}-rc"
-      GO_REF="${RC_REF}"
+      GO_REF="${NEXT_MINOR}-rc-${DEBIAN_VERSION}"
       GO_REAL="${RC_REAL}"
       info "检测到 RC 通道 ${RC_REF}（go${GO_REAL}），本次构建预发布版本"
     fi
