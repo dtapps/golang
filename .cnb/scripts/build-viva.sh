@@ -69,7 +69,7 @@ CACHE_MODE="min"
 info() { printf '  %s\n' "$*"; }
 # ---------- 心跳助手 ----------
 # 长命令（版本解析 / buildx 构建）可能几分钟没有输出，CI 会当成卡死直接掐断。
-# 这里在命令运行期间每 60 秒往 stderr 打一行，让流水线看到进程还活着。
+# 这里在命令运行期间每 5 分钟往 stderr 打一行，让流水线看到进程还活着。
 # stdout 完全留给命令本身（版本解析、冒烟输出都靠 stdout 捕获），心跳不混进去。
 with_heartbeat() (
   label=$1
@@ -77,7 +77,7 @@ with_heartbeat() (
   hb_pid=''
   (
     while :; do
-      sleep 60
+      sleep 300
       printf '  [heartbeat] %s 仍在执行...\n' "${label}" >&2
     done
   ) &
