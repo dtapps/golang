@@ -49,6 +49,15 @@
 
 set -eu
 
+# Docker Hub 双推：用户名与令牌都齐才启用；缺任一项则只推 GHCR，不影响现有流程。
+DOCKERHUB_USERNAME="${DOCKERHUB_USERNAME:-}"
+DOCKERHUB_TOKEN="${DOCKERHUB_TOKEN:-}"
+DOCKERHUB_PUSH=no
+if [ -n "${DOCKERHUB_USERNAME}" ] && [ -n "${DOCKERHUB_TOKEN}" ]; then
+  DOCKERHUB_NAMESPACE="${DOCKERHUB_NAMESPACE:-dtapps}"
+  DOCKERHUB_PUSH=yes
+fi
+
 # ---------- 常量 ----------
 DOCKERFILE_GOLANG=".github/docker/Dockerfile.golang"
 DOCKERFILE_VIVA=".github/docker/Dockerfile.viva"
@@ -281,6 +290,7 @@ IMAGE_SOURCE="${IMAGE_SOURCE:-https://github.com/${GITHUB_REPOSITORY:-}}"
 if [ -z "${IMAGE:-}" ]; then
   [ -n "${_slug}" ] || die "无法确定 IMAGE：请在 GitHub Actions 里运行（GITHUB_REPOSITORY 自动可用），或显式传 IMAGE=ghcr.io/<owner>/<repo>"
   IMAGE="ghcr.io/${_slug}"
+  DH_IMAGE="docker.io/${DOCKERHUB_NAMESPACE:-dtapps}/golang/viva"
 fi
 case "${IMAGE}" in
   *//* | */) die "IMAGE 含空路径段：${IMAGE}" ;;
@@ -384,7 +394,7 @@ printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)
 # golang:1-trixie 只跟最新正式版，不会自动包含 RC；官方另发
 # <次版本>-rc-<debian> 浮动 tag（如 golang:1.28-rc-trixie → go1.28rc1）。
 # version 留空时探测它：存在就切到 RC 通道构建预发布版本，
-# 由后面的 PRE_TAG 逻辑只滚 1.28rc，不顶替 1.27 / latest。
+# 由后面的 PRE_TAG 逻辑只滚 1.28-rc，不顶替 1.27 / latest。
 if [ -z "${version}" ]; then
   NEXT_MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2 | awk -F. '{printf "%d.%d", $1, $2 + 1}')"
   RC_REF="golang:${NEXT_MINOR}-rc-${DEBIAN_VERSION}"
@@ -403,10 +413,10 @@ fi
 # 滚动 minor 固定取 major.minor（1.27.3 → 1.27，1.28rc1 → 1.28）
 MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2 | sed 's/[^0-9.].*$//')"
 # 预发布（1.28rc1 / 1.28beta2）：<major.minor> / latest 是正式版的位置，不能被 RC 顶掉；
-# 只额外滚一个同通道标签，以 Go 版本号为准：1.28rc1 → 1.28rc，1.28beta2 → 1.28beta。
+# 只额外滚一个同通道标签，以 Go 版本号为准：1.28rc1 → 1.28-rc，1.28beta2 → 1.28-beta。
 case "${GO_REAL}" in
-  *rc[0-9]*) PRE_TAG="${MINOR}rc" ;;
-  *beta[0-9]*) PRE_TAG="${MINOR}beta" ;;
+  *rc[0-9]*) PRE_TAG="${MINOR}-rc" ;;
+  *beta[0-9]*) PRE_TAG="${MINOR}-beta" ;;
   *) PRE_TAG="" ;;
 esac
 if [ -n "${PRE_TAG}" ]; then PRE_RELEASE=yes; else PRE_RELEASE=no; fi
@@ -445,6 +455,13 @@ info "登录 ${REGISTRY}"
 printf '%s' "${REGISTRY_TOKEN}" \
   | docker login -u "${REGISTRY_USER}" --password-stdin "${REGISTRY}" \
   || die "docker login 失败"
+
+if [ "${DOCKERHUB_PUSH}" = "yes" ]; then
+  info "登录 Docker Hub ${DOCKERHUB_NAMESPACE}"
+  printf '%s' "${DOCKERHUB_TOKEN}" \
+    | docker login -u "${DOCKERHUB_USERNAME}" --password-stdin docker.io \
+    || die "docker login 失败"
+fi
 
 # ---------- 6. buildx 自检 ----------
 docker buildx version || die "docker buildx 不可用"
@@ -506,6 +523,9 @@ if [ "${STAGE}" = "build" ]; then
       off) set -- "$@" --no-cache ;;
       *) : ;;
     esac
+    if [ "${DOCKERHUB_PUSH}" = "yes" ]; then
+      set -- "$@" -t "${DH_IMAGE}:${STAMP}-linux-${ARCH}"
+    fi
     set -- "$@" --provenance=mode=min --sbom=false -f "${DOCKERFILE_VIVA}" --push .
     with_heartbeat '构建镜像' docker buildx build "$@"
   )
@@ -566,6 +586,12 @@ info "  arm64 ${DIGEST_ARM64}"
 create_tag_with_retry "${VIVA_IMAGE}:${STAMP}" \
   "${VIVA_IMAGE}@${DIGEST_AMD64}" "${VIVA_IMAGE}@${DIGEST_ARM64}" \
   || die "合并 ${VIVA_IMAGE}:${STAMP} 失败（已重试 3 次）"
+if [ "${DOCKERHUB_PUSH}" = "yes" ]; then
+  create_tag_with_retry "${DH_IMAGE}:${STAMP}" \
+    "${VIVA_IMAGE}@${DIGEST_AMD64}" "${VIVA_IMAGE}@${DIGEST_ARM64}" \
+    || die "推送 ${DH_IMAGE}:${STAMP} 到 Docker Hub 失败（已重试 3 次）"
+  info "同步 ${DH_IMAGE}:${STAMP}"
+fi
 
 # ---------- 10. 派生单平台标签 ----------
 for arch in amd64 arm64; do
@@ -574,6 +600,11 @@ for arch in amd64 arm64; do
   create_tag_with_retry "${VIVA_IMAGE}:${STAMP}-linux-${arch}" "${VIVA_IMAGE}@${digest}" \
     || die "派生 ${STAMP}-linux-${arch} 失败（已重试 3 次）"
   info "派生 ${VIVA_IMAGE}:${STAMP}-linux-${arch} ← ${digest}"
+  if [ "${DOCKERHUB_PUSH}" = "yes" ]; then
+    create_tag_with_retry "${DH_IMAGE}:${STAMP}-linux-${arch}" "${VIVA_IMAGE}@${digest}" \
+      || die "派生 Docker Hub ${STAMP}-linux-${arch} 失败（已重试 3 次）"
+    info "派生 ${DH_IMAGE}:${STAMP}-linux-${arch}"
+  fi
 done
 
 # ---------- 11. 冒烟测试（amd64） ----------
@@ -722,6 +753,11 @@ for tag in ${PROMOTE_TAGS}; do
   create_tag_with_retry "${VIVA_IMAGE}:${tag}" "${VIVA_IMAGE}:${STAMP}" \
     || die "提升 ${VIVA_IMAGE}:${tag} 失败（已重试 3 次）"
   info "提升 ${VIVA_IMAGE}:${tag} → ${STAMP}"
+  if [ "${DOCKERHUB_PUSH}" = "yes" ]; then
+    create_tag_with_retry "${DH_IMAGE}:${tag}" "${VIVA_IMAGE}:${STAMP}" \
+      || die "提升 ${DH_IMAGE}:${tag} 失败（已重试 3 次）"
+    info "同步 ${DH_IMAGE}:${tag}"
+  fi
 done
 
 # ---------- 13. 汇总元数据 ----------

@@ -357,7 +357,7 @@ printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)
 # golang:1-trixie 只跟最新正式版，不会自动包含 RC；官方另发
 # <次版本>-rc-<debian> 浮动 tag（如 golang:1.28-rc-trixie → go1.28rc1）。
 # version 留空时探测它：存在就切到 RC 通道构建预发布版本，
-# 由后面的 PRE_TAG 逻辑只滚 1.28rc，不顶替 1.27 / latest。
+# 由后面的 PRE_TAG 逻辑只滚 1.28-rc，不顶替 1.27 / latest。
 if [ -z "${version}" ]; then
   NEXT_MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2 | awk -F. '{printf "%d.%d", $1, $2 + 1}')"
   RC_REF="golang:${NEXT_MINOR}-rc-${DEBIAN_VERSION}"
@@ -375,10 +375,10 @@ fi
 
 MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2 | sed 's/[^0-9.].*$//')"
 # 预发布（1.28rc1 / 1.28beta2）：<major.minor> / latest 是正式版的位置，不能被 RC 顶掉；
-# 只额外滚一个同通道标签，以 Go 版本号为准：1.28rc1 → 1.28rc，1.28beta2 → 1.28beta。
+# 只额外滚一个同通道标签，以 Go 版本号为准：1.28rc1 → 1.28-rc，1.28beta2 → 1.28-beta。
 case "${GO_REAL}" in
-  *rc[0-9]*) PRE_TAG="${MINOR}rc" ;;
-  *beta[0-9]*) PRE_TAG="${MINOR}beta" ;;
+  *rc[0-9]*) PRE_TAG="${MINOR}-rc" ;;
+  *beta[0-9]*) PRE_TAG="${MINOR}-beta" ;;
   *) PRE_TAG="" ;;
 esac
 if [ -n "${PRE_TAG}" ]; then PRE_RELEASE=yes; else PRE_RELEASE=no; fi

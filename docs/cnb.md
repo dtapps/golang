@@ -121,7 +121,7 @@ ASUKA_IMAGE="${IMAGE}/asuka"                                       # golang/asuk
 | 打包 Golang + asuka 镜像（多架构）  | `web_trigger_build_asuka`  | owner / master / developer | `version`：同上；`asuka_version`：留空 / v0.1.1 / 0.1.1                             |
 | 生成 Code Wiki                      | `web_trigger_codewiki`     | owner / master / developer | 无                                                                                  |
 
-`version` 留空时脚本会动态跟随最新 Go：解析 `golang:1-trixie` 的最新正式版，再探测官方 RC 浮动通道 `golang:<下一 minor>-rc-trixie`（如 `golang:1.28-rc-trixie` → `go1.28rc1`），存在就切到 RC 构建并只滚 `<minor>rc` / `<minor>beta` 通道标签；显式填 `1.27` / `1.27.3` / `1.28rc1` 时跳过探测。预发布基座还会把工具 版本解析切到 `RESOLVE_PRE=yes`（`-versions` + `pick_highest`：同 base 正式版优先，只有更高 base 的 rc 才胜出）。
+`version` 留空时脚本会动态跟随最新 Go：解析 `golang:1-trixie` 的最新正式版，再探测官方 RC 浮动通道 `golang:<下一 minor>-rc-trixie`（如 `golang:1.28-rc-trixie` → `go1.28rc1`），存在就切到 RC 构建并只滚 `<minor>-rc` / `<minor>-beta` 通道标签；显式填 `1.27` / `1.27.3` / `1.28rc1` 时跳过探测。预发布基座还会把工具 版本解析切到 `RESOLVE_PRE=yes`（`-versions` + `pick_highest`：同 base 正式版优先，只有更高 base 的 rc 才胜出）。
 
 fnpack / wails3 按钮都要求对应版本的基础镜像已经推送。`fnpack_version` 留空表示使用 Dockerfile 的 `FNPACK_VERSION`（当前 `1.3.4`，上游没有 latest 查询接口，暂作为最新版本）；`wails3_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/wailsapp/wails/v3@latest`，例如 `v3.1.0`），解析失败时回退 `latest` 交给 `go install`。wails3 镜像里的 `wails3-wake-cli` 没有按钮输入，版本固定读 Dockerfile 的 `ARG WAILS3_WAKE_VERSION`（默认 `latest`），构建前用 `go list -m cnb.cool/dtapp/wails3-wake@latest` 解析成具体 tag。
 

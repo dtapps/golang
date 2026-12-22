@@ -79,7 +79,7 @@ https://static2.fnnas.com/fnpack/fnpack-<版本>-linux-<arch>
 
 想先验证某个版本时，可以手动触发 CNB / GitHub 各自的 `build-fnpack` 并填 `fnpack_version`，确认产物可用后再改两份 Dockerfile 的默认值；不填则使用 Dockerfile 里的默认版本（当前 `1.3.4`，上游暂无 latest 查询接口，暂作为最新版本）。
 
-`version` 留空时脚本会动态跟随最新 Go：解析 `golang:1-trixie` 的最新正式版，再探测官方 RC 浮动通道 `golang:<下一 minor>-rc-trixie`（如 `golang:1.28-rc-trixie` → `go1.28rc1`），存在就切到 RC 构建并只滚 `<minor>rc` / `<minor>beta` 通道标签；显式填 `1.27` / `1.27.3` / `1.28rc1` 时跳过探测。预发布基座还会把工具 版本解析切到 `RESOLVE_PRE=yes`（`-versions` + `pick_highest`：同 base 正式版优先，只有更高 base 的 rc 才胜出）。
+`version` 留空时脚本会动态跟随最新 Go：解析 `golang:1-trixie` 的最新正式版，再探测官方 RC 浮动通道 `golang:<下一 minor>-rc-trixie`（如 `golang:1.28-rc-trixie` → `go1.28rc1`），存在就切到 RC 构建并只滚 `<minor>-rc` / `<minor>-beta` 通道标签；显式填 `1.27` / `1.27.3` / `1.28rc1` 时跳过探测。预发布基座还会把工具 版本解析切到 `RESOLVE_PRE=yes`（`-versions` + `pick_highest`：同 base 正式版优先，只有更高 base 的 rc 才胜出）。
 
 ## 升级 wails3
 

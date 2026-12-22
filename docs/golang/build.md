@@ -182,7 +182,7 @@ arm64 在 amd64 机器上依赖 QEMU/binfmt。本仓库两边都不用 QEMU，�
 7. `STAGE=merge` 合并成多架构 `<go 版本>`（CNB 走 Registry API PUT index，GitHub 走 `imagetools create`）。
 8. amd64 冒烟（工具链齐全、版本命令可执行、fnpack 不存在；顺带用 `dpkg-query` 取 `wixl` 版本带回来）。
 9. 校验 OCI `version` 标签。
-10. 正式版提升 `<major.minor>` 与 `latest`；预发布（如 `1.28rc1`）只滚 `<minor>rc` / `<minor>beta` 通道标签（如 `1.28rc`），不提升 `<major.minor>` / `latest`。
+10. 正式版提升 `<major.minor>` 与 `latest`；预发布（如 `1.28rc1`）只滚 `<minor>-rc` / `<minor>-beta` 通道标签（如 `1.28-rc`），不提升 `<major.minor>` / `latest`。
 11. 写 golang 元数据：`tools` 一行汇总各工具版本，另外每个工具再落一个扁平 key（`golangci_lint_version` 等），apt 装的系统包版本汇总成 `apt_versions`（清单取自 Dockerfile、版本取自镜像内 `dpkg`）。工具版本取**镜像里实际装上的**（冒烟容器里 `go version -m` / `node -v` 等），不是解析出的目标版本，见 [../common/metadata.md](../common/metadata.md#每个工具的版本)。
 
 > `<版本>-linux-{amd64,arm64}` 由两条 build 流水线各自直接推送，merge 阶段不再派生。
@@ -196,7 +196,7 @@ arm64 在 amd64 机器上依赖 QEMU/binfmt。本仓库两边都不用 QEMU，�
 5. merge 把两个单架构 index 合并成多架构 `golang/<变体>:<go 版本>`。
 6. amd64 冒烟（断言见该变体 README 的「冒烟断言」）。
 7. 校验 OCI `version` 标签。
-8. 只有基础镜像的对应通道标签（正式版为 `<major.minor>` / `latest`，预发布为 `<minor>rc` / `<minor>beta`）也指向本次版本时，才提升该变体的对应标签。
+8. 只有基础镜像的对应通道标签（正式版为 `<major.minor>` / `latest`，预发布为 `<minor>-rc` / `<minor>-beta`）也指向本次版本时，才提升该变体的对应标签。
 9. 写该变体元数据（含 `<变体>_version`）。
 
 单个变体怎么解析版本、冒烟断言哪些库，见对应 README：fnpack 见 [../fnpack/README.md](../fnpack/README.md)，其余见 [../wails3/README.md](../wails3/README.md) / [../wails2/README.md](../wails2/README.md) / [../fyne/README.md](../fyne/README.md) / [../mygo/README.md](../mygo/README.md) / [../gio/README.md](../gio/README.md) / [../nsgo/README.md](../nsgo/README.md) / [../viva/README.md](../viva/README.md) / [../asuka/README.md](../asuka/README.md)。
@@ -235,4 +235,4 @@ CACHE=off source .cnb/scripts/build-golang.sh
 
 ## 手动触发
 
-按钮、事件名、权限与输入见 [../common/ci.md](../common/ci.md)（CNB 侧是 `.cnb/web_trigger.yml`，GitHub 侧是各 workflow 的 `workflow_dispatch`）。`version` 留空表示动态跟随最新 Go：先解析 `golang:1-trixie` 的最新正式版，再探测官方 RC 通道 `golang:<下一 minor>-rc-trixie`，存在就切到 RC 构建并只滚 `<minor>rc` 通道标签；填 `1.27` 跟随该 minor 的最新补丁，填 `1.27.3` 精确到补丁版本，填 `1.28rc1` / `1.28beta2` 钉住预发布版本（跳过 RC 探测）。标签里的版本始终是解析后的实际版本。
+按钮、事件名、权限与输入见 [../common/ci.md](../common/ci.md)（CNB 侧是 `.cnb/web_trigger.yml`，GitHub 侧是各 workflow 的 `workflow_dispatch`）。`version` 留空表示动态跟随最新 Go：先解析 `golang:1-trixie` 的最新正式版，再探测官方 RC 通道 `golang:<下一 minor>-rc-trixie`，存在就切到 RC 构建并只滚 `<minor>-rc` 通道标签；填 `1.27` 跟随该 minor 的最新补丁，填 `1.27.3` 精确到补丁版本，填 `1.28rc1` / `1.28beta2` 钉住预发布版本（跳过 RC 探测）。标签里的版本始终是解析后的实际版本。

@@ -90,7 +90,7 @@ docker pull ghcr.io/dtapps/golang/fyne@sha256:<fyne_digest>
 
 ## 地址与标签
 
-与基座同一套契约（`<go 版本>` / `<major.minor>` / `latest` / `<minor>rc` / `<minor>beta` / `<go 版本>-linux-{amd64,arm64}`），对应通道标签（正式版 `<major.minor>` / `latest`，预发布 `<minor>rc` / `<minor>beta`）只在基座对应标签已指向同一 digest 时提升；完整契约见 [../common/tags.md](../common/tags.md)。fyne 自身的版本**不占标签**：要复现某一份产物用元数据里的 `fyne_digest`，要回到某个 fyne 版本请手动触发并填 `fyne_version`。
+与基座同一套契约（`<go 版本>` / `<major.minor>` / `latest` / `<minor>-rc` / `<minor>-beta` / `<go 版本>-linux-{amd64,arm64}`），对应通道标签（正式版 `<major.minor>` / `latest`，预发布 `<minor>-rc` / `<minor>-beta`）只在基座对应标签已指向同一 digest 时提升；完整契约见 [../common/tags.md](../common/tags.md)。fyne 自身的版本**不占标签**：要复现某一份产物用元数据里的 `fyne_digest`，要回到某个 fyne 版本请手动触发并填 `fyne_version`。
 
 ## 冒烟断言
 

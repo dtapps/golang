@@ -94,6 +94,10 @@ jobs:
         #   IMAGE_SOURCE  ← https://github.com/<GITHUB_REPOSITORY>
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 可选 Docker Hub 双推：两个 secret 都配置才启用，缺任一项脚本只推 GHCR
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
           version: ${{ inputs.version }}
           STAGE: build
           ARCH: ${{ matrix.arch }}
@@ -117,6 +121,10 @@ jobs:
         # 版本输入与 build 阶段一致，保证解析到同一个 <go 版本> 标签。
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 可选 Docker Hub 双推：两个 secret 都配置才启用，缺任一项脚本只推 GHCR
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
           version: ${{ inputs.version }}
           STAGE: merge
         # 必须 source：脚本里的 export、trap 与退出码都留在当前 shell
