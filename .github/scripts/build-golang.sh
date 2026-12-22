@@ -49,13 +49,15 @@
 
 set -eu
 
-# Docker Hub 双推：用户名与令牌都齐才启用；缺任一项则只推 GHCR，不影响现有流程。
+# Docker Hub 双推：用户名、令牌与目标仓库都齐才启用；缺任一项则只推 GHCR。
+# DOCKERHUB_IMAGE 由 workflow 顶层 env 指定（如 dtapps/golang），本地裸跑可用默认值。
 DOCKERHUB_USERNAME="${DOCKERHUB_USERNAME:-}"
 DOCKERHUB_TOKEN="${DOCKERHUB_TOKEN:-}"
+DOCKERHUB_IMAGE="${DOCKERHUB_IMAGE:-dtapps/golang}"
 DOCKERHUB_PUSH=no
-if [ -n "${DOCKERHUB_USERNAME}" ] && [ -n "${DOCKERHUB_TOKEN}" ]; then
-  DOCKERHUB_NAMESPACE="${DOCKERHUB_NAMESPACE:-dtapps}"
+if [ -n "${DOCKERHUB_USERNAME}" ] && [ -n "${DOCKERHUB_TOKEN}" ] && [ -n "${DOCKERHUB_IMAGE}" ]; then
   DOCKERHUB_PUSH=yes
+  DH_IMAGE="docker.io/${DOCKERHUB_IMAGE}"
 fi
 
 # ---------- 常量 ----------
@@ -412,7 +414,6 @@ IMAGE_SOURCE="${IMAGE_SOURCE:-https://github.com/${GITHUB_REPOSITORY:-}}"
 if [ -z "${IMAGE:-}" ]; then
   [ -n "${_slug}" ] || die "无法确定 IMAGE：请在 GitHub Actions 里运行（GITHUB_REPOSITORY 自动可用），或显式传 IMAGE=ghcr.io/<owner>/<repo>"
   IMAGE="ghcr.io/${_slug}"
-  DH_IMAGE="docker.io/${DOCKERHUB_NAMESPACE:-dtapps}/golang"
 fi
 case "${IMAGE}" in
   *//* | */) die "IMAGE 含空路径段：${IMAGE}" ;;
@@ -581,7 +582,7 @@ printf '%s' "${REGISTRY_TOKEN}" \
   || die "docker login 失败"
 
 if [ "${DOCKERHUB_PUSH}" = "yes" ]; then
-  info "登录 Docker Hub ${DOCKERHUB_NAMESPACE}"
+  info "登录 Docker Hub ${DOCKERHUB_IMAGE}"
   printf '%s' "${DOCKERHUB_TOKEN}" \
     | docker login -u "${DOCKERHUB_USERNAME}" --password-stdin docker.io \
     || die "docker login 失败"
@@ -728,7 +729,7 @@ derive_arch_tags() {
   done
 }
 
-derive_arch_tags "${IMAGE}" "${DH_IMAGE}"
+derive_arch_tags "${IMAGE}" "${DH_IMAGE:-}"
 
 # ---------- 10. 冒烟测试（amd64） ----------
 docker pull --platform linux/amd64 "${IMAGE}:${STAMP}" \

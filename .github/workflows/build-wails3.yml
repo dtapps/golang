@@ -53,6 +53,12 @@ permissions:
   contents: read
   packages: write
 
+# Docker Hub 双推：三项都齐才启用；两个 secret 未配置时只推 GHCR。
+env:
+  DOCKERHUB_IMAGE: dtapps/golang-wails3
+  DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+  DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
 # 并发策略：同一分支的多次触发串行排队，绝不取消「正在运行」的旧运行。
 # cancel-in-progress: false 表示新运行进入 pending 等待，而非抢占/取消 in-progress。
 # queue: max 让同一 group 最多保留 100 个 pending（默认 queue: single 只留 1 个，
@@ -95,10 +101,6 @@ jobs:
         #   IMAGE_SOURCE  ← https://github.com/<GITHUB_REPOSITORY>
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # 可选 Docker Hub 双推：两个 secret 都配置才启用，缺任一项脚本只推 GHCR
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-          DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
           version: ${{ inputs.version }}
           wails3_version: ${{ inputs.wails3_version }}
           STAGE: build
@@ -123,10 +125,6 @@ jobs:
         # 版本输入与 build 阶段一致，保证解析到同一个 <go 版本> 标签。
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # 可选 Docker Hub 双推：两个 secret 都配置才启用，缺任一项脚本只推 GHCR
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-          DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
           version: ${{ inputs.version }}
           wails3_version: ${{ inputs.wails3_version }}
           STAGE: merge
