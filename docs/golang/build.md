@@ -5,7 +5,7 @@
 ### golang 镜像
 
 ```bash
-# 默认基座 golang:1-trixie（自动跟随最新稳定 Go，工具默认 latest）
+# 默认基座 golang:1-trixie（CI 空 version 时还探测 RC 通道；工具默认 latest）
 docker build -f .github/docker/Dockerfile.golang -t golang:local .
 
 # 钉住某个 Go 版本
@@ -174,28 +174,29 @@ arm64 在 amd64 机器上依赖 QEMU/binfmt。本仓库两边都不用 QEMU，�
 基础镜像（`.cnb/scripts/build-golang.sh` / `.github/scripts/build-golang.sh`）：
 
 1. 解析 Dockerfile 的 `GO_VERSION` / `DEBIAN_VERSION`，可选被 `version` 输入覆盖。
-2. 起一次性容器执行 `go version`，得到实际版本（如 `1.27.3`）。
-3. 读取上游 `golang:<版本>-<代号>` 的 index digest。
-4. 再起一次性容器解析工具版本：Go 工具（含 Hugo）走 `go list -m`（模块路径见脚本里的 `GO_TOOL_MODULES`），UPX / Node.js 走各自的上游索引，pnpm 与 edgeone / wrangler / esa-cli 走 npm registry，得到 `v1.31.1` 这种具体版本号。**按来源逐个解析**：某一项失败只跳过它自己（回退 `latest` 并打警告），不会让整段解析崩掉——否则所有工具会一起退化成 `latest`，层缓存键永远不变、工具再也升不上去。解析脚本以 base64 随 `sh -c` 传给容器（不走 `sh -s` 的 stdin）：CNB 上 `docker run -i ... sh -s <<EOF` 可能拿到空 stdin，`sh` 读到空脚本静默退出 0，同样表现为「全部 latest」。解析结果为空时脚本会单独告警。
-5. `STAGE=build` 构建并推送单架构 `<go 版本>-linux-<arch>`，工具版本以 `--build-arg` 传入（CNB 与 GitHub 都是原生 amd64 / arm64 各构建一个架构）。
-6. `STAGE=merge` 合并成多架构 `<go 版本>`（CNB 走 Registry API PUT index，GitHub 走 `imagetools create`）。
-7. amd64 冒烟（工具链齐全、版本命令可执行、fnpack 不存在；顺带用 `dpkg-query` 取 `wixl` 版本带回来）。
-8. 校验 OCI `version` 标签。
-9. 提升 `<major.minor>` 与 `latest`。
-10. 写 golang 元数据：`tools` 一行汇总各工具版本，另外每个工具再落一个扁平 key（`golangci_lint_version` 等），apt 装的系统包版本汇总成 `apt_versions`（清单取自 Dockerfile、版本取自镜像内 `dpkg`）。工具版本取**镜像里实际装上的**（冒烟容器里 `go version -m` / `node -v` 等），不是解析出的目标版本，见 [../common/metadata.md](../common/metadata.md#每个工具的版本)。
+2. 起一次性容器执行 `go version`，得到最新正式版的实际版本（如 `1.27.5`）。
+3. `version` 留空时动态探测 Go RC 通道：`golang:1-trixie` 只跟最新正式版，官方另发 `<下一 minor>-rc-<debian>` 浮动 tag（如 `golang:1.28-rc-trixie` → `go1.28rc1`）。该 tag 存在就从中读取 `go version`（如 `1.28rc1`），把 `GO_VERSION` 切为 `1.28-rc`、`GO_REF` 切为 `golang:1.28-rc-trixie`，随后按预发布规则构建；显式传 `version` 时跳过探测。
+4. 读取最终 `golang:<版本>-<代号>` 的 index digest。
+5. 再起一次性容器解析工具版本：Go 工具（含 Hugo）走 `go list -m`（模块路径见脚本里的 `GO_TOOL_MODULES`），UPX / Node.js 走各自的上游索引，pnpm 与 edgeone / wrangler / esa-cli 走 npm registry，得到 `v1.31.1` 这种具体版本号。**按来源逐个解析**：某一项失败只跳过它自己（回退 `latest` 并打警告），不会让整段解析崩掉——否则所有工具会一起退化成 `latest`，层缓存键永远不变、工具再也升不上去。解析脚本以 base64 随 `sh -c` 传给容器（不走 `sh -s` 的 stdin）：CNB 上 `docker run -i ... sh -s <<EOF` 可能拿到空 stdin，`sh` 读到空脚本静默退出 0，同样表现为「全部 latest」。解析结果为空时脚本会单独告警。预发布基座（`RESOLVE_PRE=yes`）时，Go 工具走 `go list -m -versions` + `pick_highest`、Node 走 `index.json` 第一条（含预发布）、npm 走 `dist-tags` + `pick_highest_npm`：同一 base 下正式版优先于 rc/beta/alpha，只有更高 base 的 rc 才会胜出，旧 rc 不会顶掉已发布的正式版。
+6. `STAGE=build` 构建并推送单架构 `<go 版本>-linux-<arch>`，工具版本以 `--build-arg` 传入（CNB 与 GitHub 都是原生 amd64 / arm64 各构建一个架构）。
+7. `STAGE=merge` 合并成多架构 `<go 版本>`（CNB 走 Registry API PUT index，GitHub 走 `imagetools create`）。
+8. amd64 冒烟（工具链齐全、版本命令可执行、fnpack 不存在；顺带用 `dpkg-query` 取 `wixl` 版本带回来）。
+9. 校验 OCI `version` 标签。
+10. 正式版提升 `<major.minor>` 与 `latest`；预发布（如 `1.28rc1`）只滚 `<minor>rc` / `<minor>beta` 通道标签（如 `1.28rc`），不提升 `<major.minor>` / `latest`。
+11. 写 golang 元数据：`tools` 一行汇总各工具版本，另外每个工具再落一个扁平 key（`golangci_lint_version` 等），apt 装的系统包版本汇总成 `apt_versions`（清单取自 Dockerfile、版本取自镜像内 `dpkg`）。工具版本取**镜像里实际装上的**（冒烟容器里 `go version -m` / `node -v` 等），不是解析出的目标版本，见 [../common/metadata.md](../common/metadata.md#每个工具的版本)。
 
 > `<版本>-linux-{amd64,arm64}` 由两条 build 流水线各自直接推送，merge 阶段不再派生。
 
 变体镜像（`.cnb/scripts/build-<变体>.sh` / `.github/scripts/build-<变体>.sh`，以 fnpack 为例，其余九个同构）：
 
-1. 从同一份 Dockerfile.golang 解析 `GO_VERSION` / `DEBIAN_VERSION`，得到同一个 `<go 版本>` 标签（两侧解析的是同一个上游浮动引用 `golang:1-trixie`；若上游恰好在两条流水线之间发了新版，变体会因找不到对应标签而安全失败，次日自动对齐）。
-2. 确定 `<变体>_VERSION`：输入优先；留空时逐个解析上游最新版本（来源见 [../common/ci.md](../common/ci.md) 的按钮表与各 README 的「版本策略」），解析不到才回退 `latest`。
+1. 从同一份 Dockerfile.golang 解析 `GO_VERSION` / `DEBIAN_VERSION`，并用与基础镜像相同的 RC 通道探测逻辑得到同一个 `<go 版本>` 标签（两侧解析的是同一个上游浮动引用 `golang:1-trixie` 或 `golang:<下一 minor>-rc-trixie`；若上游恰好在两条流水线之间发了新版，变体会因找不到对应标签而安全失败，次日自动对齐）。
+2. 确定 `<变体>_VERSION`：输入优先；留空时逐个解析上游最新版本（来源见 [../common/ci.md](../common/ci.md) 的按钮表与各 README 的「版本策略」，预发布基座启用 `RESOLVE_PRE=yes` 的 semver 取最高），解析不到才回退 `latest`。
 3. 等 `golang:<go 版本>` 在 registry 出现，并读取它的 index digest。
 4. 两条原生 build pipeline 各构建并推送 `golang/<变体>:<go 版本>-linux-<arch>`（`GOLANG_IMAGE` 指向基础镜像标签，`<变体>_VERSION` 以 `--build-arg` 传入）。
 5. merge 把两个单架构 index 合并成多架构 `golang/<变体>:<go 版本>`。
 6. amd64 冒烟（断言见该变体 README 的「冒烟断言」）。
 7. 校验 OCI `version` 标签。
-8. 只有基础镜像的 `<major.minor>` / `latest` 也指向本次版本时，才提升该变体的对应标签。
+8. 只有基础镜像的对应通道标签（正式版为 `<major.minor>` / `latest`，预发布为 `<minor>rc` / `<minor>beta`）也指向本次版本时，才提升该变体的对应标签。
 9. 写该变体元数据（含 `<变体>_version`）。
 
 单个变体怎么解析版本、冒烟断言哪些库，见对应 README：fnpack 见 [../fnpack/README.md](../fnpack/README.md)，其余见 [../wails3/README.md](../wails3/README.md) / [../wails2/README.md](../wails2/README.md) / [../fyne/README.md](../fyne/README.md) / [../mygo/README.md](../mygo/README.md) / [../gio/README.md](../gio/README.md) / [../nsgo/README.md](../nsgo/README.md) / [../viva/README.md](../viva/README.md) / [../asuka/README.md](../asuka/README.md)。
@@ -220,7 +221,7 @@ golang 镜像：
 1. 构建前先把 `latest` 解析成具体版本号（见上面第 4 步）。
 2. 版本没变 → 所有层命中：apt、Node、`go install` 整段跳过，只剩拉基座、冒烟、推 manifest。
 3. 某个工具发版 → 只有它所在的那一层重建（Go 工具按 5 组分层）。
-4. 基座 `golang:1-trixie` 的 digest 变了 → apt 之后的层全部重建，和改造前一样。
+4. 基座（`golang:1-trixie` 或探测到的 RC 通道）的 digest 变了 → apt 之后的层全部重建，和改造前一样。
 
 `CACHE=off` 可关闭缓存并加 `--no-cache` 强制全量重建：
 
@@ -234,4 +235,4 @@ CACHE=off source .cnb/scripts/build-golang.sh
 
 ## 手动触发
 
-按钮、事件名、权限与输入见 [../common/ci.md](../common/ci.md)（CNB 侧是 `.cnb/web_trigger.yml`，GitHub 侧是各 workflow 的 `workflow_dispatch`）。`version` 留空表示用 Dockerfile 的默认值：`golang:1-trixie` 自动跟随最新稳定 Go；填 `1.27` 跟随该 minor 的最新补丁；填 `1.27.3` 精确到补丁版本。标签里的版本始终是解析后的实际版本。
+按钮、事件名、权限与输入见 [../common/ci.md](../common/ci.md)（CNB 侧是 `.cnb/web_trigger.yml`，GitHub 侧是各 workflow 的 `workflow_dispatch`）。`version` 留空表示动态跟随最新 Go：先解析 `golang:1-trixie` 的最新正式版，再探测官方 RC 通道 `golang:<下一 minor>-rc-trixie`，存在就切到 RC 构建并只滚 `<minor>rc` 通道标签；填 `1.27` 跟随该 minor 的最新补丁，填 `1.27.3` 精确到补丁版本，填 `1.28rc1` / `1.28beta2` 钉住预发布版本（跳过 RC 探测）。标签里的版本始终是解析后的实际版本。

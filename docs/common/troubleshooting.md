@@ -196,7 +196,7 @@ mygo 的 Linux 后端不带 cgo，它在运行期用 purego `dlopen` GTK3 / WebK
 
 症状：日志里出现「无法解析 bun 最新版本…回退 latest」，元数据 `bun_version` 是 `latest`。
 
-- 解析用 `npm view bun version`，走基座镜像的 npm registry。CNB 侧是腾讯云镜像，上游同步延迟时会失败；GitHub 侧走官方 `registry.npmjs.org`。等下一次定时任务，或手动触发并显式填 `bun_version`。
+- 解析用 `npm view bun version`（预发布基座走 `npm view bun dist-tags` + `pick_highest_npm`），走基座镜像的 npm registry。CNB 侧是腾讯云镜像，上游同步延迟时会失败；GitHub 侧走官方 `registry.npmjs.org`。等下一次定时任务，或手动触发并显式填 `bun_version`。
 - 回退同样只影响层缓存与元数据，不阻断构建。
 
 ### mygo 冒烟报 `mygo-version(...)`

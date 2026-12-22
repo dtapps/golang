@@ -36,7 +36,8 @@ on:
     inputs:
       version:
         # 与 build-golang 的输入等价，用来选中对应的基础镜像标签
-        description: '选填：Go 版本。留空 = 跟随 Dockerfile 的 GO_VERSION（golang:1-trixie，最新稳定 Go）；也可填 1.27 / 1.27.3'
+        description: '选填：Go 版本。留空 = 动态跟随最新正式版或 RC（探测 golang:1-trixie 与 <下一 minor>-rc-trixie）；也可填 1.27 / 1.27.3 / 1.28rc1 /
+          1.28beta2'
         required: false
         default: ''
         type: string

@@ -81,7 +81,9 @@ fork 后自动推到 `ghcr.io/<你的账号>/golang`，rename 仓库也不需要
 - `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-wails3.sh`（`STAGE=merge`）→ Step Summary → artifact
 - 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍）
 
-`wails3_version` 留空时脚本先 `go list -m github.com/wailsapp/wails/v3@latest` 解析最新稳定 tag（如 `v3.1.0`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析（层缓存随之失效）。`wails3-wake-cli` 没有输入，脚本读 Dockerfile 的 `ARG WAILS3_WAKE_VERSION`（默认 `latest`）后用 `go list -m cnb.cool/dtapp/wails3-wake@latest` 解析成具体 tag。策略细节见 [wails3/README.md](wails3/README.md#wails3-版本策略)。
+`version` 留空时脚本会动态跟随最新 Go：解析 `golang:1-trixie` 的最新正式版，再探测官方 RC 浮动通道 `golang:<下一 minor>-rc-trixie`（如 `golang:1.28-rc-trixie` → `go1.28rc1`），存在就切到 RC 构建并只滚 `<minor>rc` / `<minor>beta` 通道标签；显式填 `1.27` / `1.27.3` / `1.28rc1` 时跳过探测。预发布基座还会把工具 版本解析切到 `RESOLVE_PRE=yes`（`-versions` + `pick_highest`：同 base 正式版优先，只有更高 base 的 rc 才胜出）。
+
+`wails3_version` 留空时脚本先 `go list -m github.com/wailsapp/wails/v3@latest` 解析最新稳定 tag（预发布基座走 `-versions` + `pick_highest`，如 `v3.1.0`）再传进 `--build-arg`；解析失败回退 `latest`，由 Dockerfile 在构建时解析（层缓存随之失效）。`wails3-wake-cli` 没有输入，脚本读 Dockerfile 的 `ARG WAILS3_WAKE_VERSION`（默认 `latest`）后用 `go list -m cnb.cool/dtapp/wails3-wake@latest` 解析成具体 tag。策略细节见 [wails3/README.md](wails3/README.md#wails3-版本策略)。
 
 `build-fnpack` / `build-wails3` / `build-wails2` / `build-fyne` / `build-mygo` / `build-gio` / `build-nsgo` / `build-viva` 启动后都会最多等 5 分钟，让 `<go 版本>` 标签在 registry 里可读；仍然不存在就报错退出，不会自己重复安装一遍工具链。
 
@@ -116,7 +118,7 @@ fork 后自动推到 `ghcr.io/<你的账号>/golang`，rename 仓库也不需要
 - `merge` 作业（`needs: build`，ubuntu-26.04）：检出 → buildx → `source .github/scripts/build-mygo.sh`（`STAGE=merge`）→ Step Summary → artifact
 - 超时：build 180 分钟 / merge 120 分钟（`go install` 由 amd64、arm64 两个原生 Runner 各编译一遍；还要装 bun）
 
-`mygo_version` 留空时脚本先 `go list -m github.com/egoist/mygo@latest` 解析最新稳定 tag（如 `v0.8.1`）再传进 `--build-arg`，`bun_version` 留空时用 `npm view bun version` 解析（如 `1.4.4`）；解析失败都回退 `latest`，由 Dockerfile 在构建时解析。镜像装 GTK3 / WebKitGTK 4.1 开发包与无头运行库，mygo 的 Linux 后端纯 Go、运行期 `dlopen`，编译应用不需要额外 build tag。
+`mygo_version` 留空时脚本先 `go list -m github.com/egoist/mygo@latest` 解析最新稳定 tag（如 `v0.8.1`）再传进 `--build-arg`，`bun_version` 留空时用 `npm view bun version` 解析（预发布基座用 `npm view bun dist-tags` + `pick_highest_npm`，如 `1.4.4`）；解析失败都回退 `latest`，由 Dockerfile 在构建时解析。镜像装 GTK3 / WebKitGTK 4.1 开发包与无头运行库，mygo 的 Linux 后端纯 Go、运行期 `dlopen`，编译应用不需要额外 build tag。
 
 ### `build-gio.yml`
 

@@ -41,6 +41,8 @@
 
 为什么要先在 CI 里解析成具体版本：buildx 的层缓存按 build-arg 的**值**算缓存键。每天都传字符串 `latest`，缓存键永远不变，asuka 安装那层会一直命中第一次的产物，asuka 再也不升级。解析成具体 tag（如 `v0.1.0`）之后，上游没发新版就全命中，发新版才重建那一层。
 
+预发布基座（`RESOLVE_PRE=yes`）时，脚本改用 `-versions` + `pick_highest` 按 semver 取最高：同一 base 下正式版优先于 rc/beta/alpha，只有更高 base 的 rc 才会胜出，旧 rc 不会顶掉已发布的正式版；正式版基座仍走 `@latest`。
+
 解析失败（GOPROXY 网络问题、拿不到 `latest`）时脚本会 `警告` 并回退到 `ASUKA_FALLBACK_VERSION`（`v0.1.0`），保证本次构建仍然能产出可用镜像。
 
 **装不上就自动降一个 patch 版本**：脚本在构建前会先「探针」一次，只读候选版本 release 的 `SHA256SUMS`（2.5KB），确认 `asuka-linux-x64.tar.gz` 与 `asuka-linux-arm64.tar.gz` 都在——不下载、不编译，不占 Runner 的 CPU / 内存。两个架构一起判定，所以 amd64 与 arm64 两条流水线拿到的是**同一个**结论，不会出现「amd64 降级、arm64 不降级」导致同一个多架构 tag 里两个架构 CLI 版本不同。老版本（如 `v0.1.x`）没发资产时探针退回旧路径：在 `golang` 容器里按 `linux/amd64` 真的 `go install` 一次（纯 Go 交叉编译，不需要 QEMU），失败会打印 `docker run` 退出码（`137` = 被 OOM / 资源限制杀掉）。探针失败时脚本自动把版本降一格重试一次（`v1.2.3` → `v1.2.2`），**只降一次**：`v1.2.2` 再装不上就直接报错退出，不会继续往下降。merge 阶段不再重复探针，合并后以镜像里实际装上的版本写元数据、做冒烟断言。
@@ -84,7 +86,7 @@ docker pull ghcr.io/dtapps/golang/asuka@sha256:<asuka_digest>
 
 ## 地址与标签
 
-与基座同一套契约（`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`），`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升；完整契约见 [../common/tags.md](../common/tags.md)。asuka 的 CLI 版本**不占标签**：要复现某一份产物用元数据里的 `asuka_digest`，要回到某个版本请手动触发并填 `asuka_version`。
+与基座同一套契约（`<go 版本>` / `<major.minor>` / `latest` / `<minor>rc` / `<minor>beta` / `<go 版本>-linux-{amd64,arm64}`），对应通道标签（正式版 `<major.minor>` / `latest`，预发布 `<minor>rc` / `<minor>beta`）只在基座对应标签已指向同一 digest 时提升；完整契约见 [../common/tags.md](../common/tags.md)。asuka 的 CLI 版本**不占标签**：要复现某一份产物用元数据里的 `asuka_digest`，要回到某个版本请手动触发并填 `asuka_version`。
 
 ## 冒烟断言
 

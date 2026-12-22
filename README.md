@@ -29,7 +29,7 @@
 
 **镜像里有什么**
 
-- Go 工具链（基座 `golang:1-trixie`，自动跟随最新稳定 Go）
+- Go 工具链（基线 `golang:1-trixie`；CI 在 `version` 留空时还会动态探测官方 RC 浮动通道 `golang:<下一 minor>-rc-trixie`，自动跟随最新稳定版或 RC）
 - UPX、nfpm、wixl（`wixl` + `wixl-data`，在 Linux 上编译 Windows MSI）
 - Node.js + npm + pnpm
 - 网站部署 CLI（npm 全局）：腾讯 EdgeOne Pages（`edgeone`）、Cloudflare Workers（`wrangler`）、阿里云 ESA（`esa-cli`，同时提供 `esa`）；另有 Hugo（`hugo`，static site generator，官方 extended 二进制）
@@ -199,9 +199,9 @@ GitHub 的 Dockerfile 直连官方源（Go / APT / npm / 下载源都不设镜�
 
 - 提交前跑 `make format`（yamlfmt / markdownfmt / shfmt / dockerfmt）与 `make lint-shell`；范围包含 `.cnb/` 与 `.github/` 两侧的脚本、Dockerfile 与 workflow。
 - CI 启用 buildx 层缓存（按架构 `<镜像>:buildcache-<arch>`）：工具版本在构建前解析成具体版本号，上游没发新版时构建只拉基座、跑冒烟。需要一次干净的全量重建时设 `CACHE=off`，见 [docs/golang/build.md](docs/golang/build.md#缓存)。
-- 标签是对外契约：`<go 版本>` / `<major.minor>` / `latest`，外加 `<go 版本>-linux-{amd64,arm64}`。标签每天可能被同名覆盖，固定产物请用元数据里的 digest。
-- fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 镜像永远基于同版本的 golang 基础镜像构建；基础镜像的 `latest` / `<minor>` 没跟上时，各变体都不会单独提升这两个标签。
-- 变体 CLI 的版本跟随上游最新：wails3 的 `WAILS3_VERSION`、wails3-wake 的 `WAILS3_WAKE_VERSION`、wails2 的 `WAILS2_VERSION`、fyne 的 `FYNE_VERSION`、mygo 的 `MYGO_VERSION`、gio 的 `GIO_VERSION`、nsgo 的 `NSGO_VERSION`、viva 的 `VIVA_VERSION` 与 asuka 的 `ASUKA_VERSION` 默认都是 `latest`，CI 构建前用 `go list -m` 解析成具体版本再传进 `--build-arg`（层缓存才跟得上版本；nsgo 上游无 tag，解析结果是伪版本）；mygo 镜像里的 `bun` 走 `BUN_VERSION`，构建前用 `npm view bun version` 解析；fnpack 上游没有 latest 接口，`FNPACK_VERSION` 是具体版本号（当前 `1.3.4`）。实际安装的版本记录在元数据 `fnpack_version` / `wails3_version` / `wails3_wake_version` / `wails2_version` / `fyne_version` / `mygo_version` / `bun_version` / `gio_version` / `nsgo_version` / `viva_version` / `asuka_version`，不占标签。
+- 标签是对外契约：`<go 版本>` / `<major.minor>` / `latest`，预发布另有 `<minor>rc` / `<minor>beta` 通道标签，外加 `<go 版本>-linux-{amd64,arm64}`。预发布只滚通道标签，`<major.minor>` / `latest` 始终留给正式版。标签每天可能被同名覆盖，固定产物请用元数据里的 digest。
+- fnpack / wails3 / wails2 / fyne / mygo / gio / nsgo / viva / asuka 镜像永远基于同版本的 golang 基础镜像构建；基础镜像的 `latest` / `<minor>`（预发布时是 `<minor>rc` / `<minor>beta`）没跟上时，各变体都不会单独提升对应通道标签。
+- 变体 CLI 的版本跟随上游最新：wails3 的 `WAILS3_VERSION`、wails3-wake 的 `WAILS3_WAKE_VERSION`、wails2 的 `WAILS2_VERSION`、fyne 的 `FYNE_VERSION`、mygo 的 `MYGO_VERSION`、gio 的 `GIO_VERSION`、nsgo 的 `NSGO_VERSION`、viva 的 `VIVA_VERSION` 与 asuka 的 `ASUKA_VERSION` 默认都是 `latest`，CI 构建前解析成具体版本再传进 `--build-arg`（层缓存才跟得上版本；nsgo 上游无 tag，解析结果是伪版本）；正式版基座走 `@latest`，预发布基座（`RESOLVE_PRE=yes`）走 `-versions` + `pick_highest`（同 base 正式版优先于 rc/beta，只有更高版本的 rc 才胜出）；mygo 镜像里的 `bun` 走 `BUN_VERSION`，正式版基座用 `npm view bun version`、预发布基座用 `npm view bun dist-tags` + `pick_highest_npm` 解析；fnpack 上游没有 latest 接口，`FNPACK_VERSION` 是具体版本号（当前 `1.3.4`）。实际安装的版本记录在元数据 `fnpack_version` / `wails3_version` / `wails3_wake_version` / `wails2_version` / `fyne_version` / `mygo_version` / `bun_version` / `gio_version` / `nsgo_version` / `viva_version` / `asuka_version`，不占标签。
 - 根 `action.yml`（composite action，全平台原生 runner 构建 Go GUI 应用，不拉镜像）里的 `*_CLI_PIN` 是原生安装那一侧的版本来源，与上面镜像侧的 `*_VERSION` 必须同步：改任一 framework 的 CLI 版本时两处一起改（如 `WAILS3_WAKE_CLI_PIN` ↔ `WAILS3_WAKE_VERSION`；规则见 [AGENTS.md](AGENTS.md) 的 CLI 版本两处同步与工具清单三处同步）。用法见 [docs/go-gui-build.md](docs/go-gui-build.md)。
 - wails2 镜像装的是 WebKit2GTK 4.1，编译应用时要加 `-tags webkit2_41`，见 [docs/wails2/](docs/wails2/README.md)。
 - fyne 镜像装的是 OpenGL/X11/Wayland 开发包与 `fyne` CLI，编译应用直接 `fyne build` / `fyne package`，见 [docs/fyne/](docs/fyne/README.md)。

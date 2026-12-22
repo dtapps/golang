@@ -109,7 +109,7 @@ ASUKA_IMAGE="${IMAGE}/asuka"                                       # golang/asuk
 
 | 按钮                                | event                      | 权限                       | 输入                                                                                |
 |-------------------------------------|----------------------------|----------------------------|-------------------------------------------------------------------------------------|
-| 打包 Golang 镜像（多架构）          | `web_trigger_build_golang` | owner / master / developer | `version`：留空 / 1.27 / 1.27.3                                                     |
+| 打包 Golang 镜像（多架构）          | `web_trigger_build_golang` | owner / master / developer | `version`：留空（动态跟最新稳定或 RC）/ 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2         |
 | 打包 Golang + fnpack 镜像（多架构） | `web_trigger_build_fnpack` | owner / master / developer | `version`：同上；`fnpack_version`：留空 / 1.3.4                                     |
 | 打包 Golang + wails3 镜像（多架构） | `web_trigger_build_wails3` | owner / master / developer | `version`：同上；`wails3_version`：留空 / v3.1.0 / v3.0.0-beta.34                   |
 | 打包 Golang + wails2 镜像（多架构） | `web_trigger_build_wails2` | owner / master / developer | `version`：同上；`wails2_version`：留空 / v2.17.1 / 2.17.1                          |
@@ -121,13 +121,15 @@ ASUKA_IMAGE="${IMAGE}/asuka"                                       # golang/asuk
 | 打包 Golang + asuka 镜像（多架构）  | `web_trigger_build_asuka`  | owner / master / developer | `version`：同上；`asuka_version`：留空 / v0.1.1 / 0.1.1                             |
 | 生成 Code Wiki                      | `web_trigger_codewiki`     | owner / master / developer | 无                                                                                  |
 
-`version` 留空表示使用 Dockerfile 的 `GO_VERSION`。fnpack / wails3 按钮都要求对应版本的基础镜像已经推送。`fnpack_version` 留空表示使用 Dockerfile 的 `FNPACK_VERSION`（当前 `1.3.4`，上游没有 latest 查询接口，暂作为最新版本）；`wails3_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/wailsapp/wails/v3@latest`，例如 `v3.1.0`），解析失败时回退 `latest` 交给 `go install`。wails3 镜像里的 `wails3-wake-cli` 没有按钮输入，版本固定读 Dockerfile 的 `ARG WAILS3_WAKE_VERSION`（默认 `latest`），构建前用 `go list -m cnb.cool/dtapp/wails3-wake@latest` 解析成具体 tag。
+`version` 留空时脚本会动态跟随最新 Go：解析 `golang:1-trixie` 的最新正式版，再探测官方 RC 浮动通道 `golang:<下一 minor>-rc-trixie`（如 `golang:1.28-rc-trixie` → `go1.28rc1`），存在就切到 RC 构建并只滚 `<minor>rc` / `<minor>beta` 通道标签；显式填 `1.27` / `1.27.3` / `1.28rc1` 时跳过探测。预发布基座还会把工具 版本解析切到 `RESOLVE_PRE=yes`（`-versions` + `pick_highest`：同 base 正式版优先，只有更高 base 的 rc 才胜出）。
+
+fnpack / wails3 按钮都要求对应版本的基础镜像已经推送。`fnpack_version` 留空表示使用 Dockerfile 的 `FNPACK_VERSION`（当前 `1.3.4`，上游没有 latest 查询接口，暂作为最新版本）；`wails3_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/wailsapp/wails/v3@latest`，例如 `v3.1.0`），解析失败时回退 `latest` 交给 `go install`。wails3 镜像里的 `wails3-wake-cli` 没有按钮输入，版本固定读 Dockerfile 的 `ARG WAILS3_WAKE_VERSION`（默认 `latest`），构建前用 `go list -m cnb.cool/dtapp/wails3-wake@latest` 解析成具体 tag。
 
 wails2 按钮同样要求对应版本的基础镜像已经推送；`wails2_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/wailsapp/wails/v2@latest`，例如 `v2.17.1`），解析失败时回退 `latest` 交给 `go install`。镜像装 GTK3 / WebKit2GTK 4.1，构建应用时要加 `-tags webkit2_41`。
 
 fyne 按钮同样要求对应版本的基础镜像已经推送；`fyne_version` 留空表示解析上游最新稳定 tag（`go list -m fyne.io/tools@latest`，例如 `v1.7.4`），解析失败时回退 `latest` 交给 `go install`。镜像装 OpenGL / X11 / Wayland 开发包，构建 Fyne 应用不需要额外 build tag；注意 `fyne.io/tools` 把 `v1.26.0` / `v1.26.1` 标了 retract（上游误发），不要把它们当成新版本。
 
-mygo 按钮同样要求对应版本的基础镜像已经推送；`mygo_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/egoist/mygo@latest`，例如 `v0.8.1`），`bun_version` 留空表示解析 npm 上的最新稳定版（`npm view bun version`，例如 `1.4.4`），解析失败时都回退 `latest` 交给 `go install` / `npm install`。镜像装 GTK3 / WebKitGTK 4.1 开发包与无头运行库，mygo 的 Linux 后端纯 Go、运行期 `dlopen`，编译应用不需要额外 build tag。
+mygo 按钮同样要求对应版本的基础镜像已经推送；`mygo_version` 留空表示解析上游最新稳定 tag（`go list -m github.com/egoist/mygo@latest`，例如 `v0.8.1`），`bun_version` 留空表示解析 npm 上的最新版（正式版基座 `npm view bun version`，预发布基座 `npm view bun dist-tags` + `pick_highest_npm`，例如 `1.4.4`），解析失败时都回退 `latest` 交给 `go install` / `npm install`。镜像装 GTK3 / WebKitGTK 4.1 开发包与无头运行库，mygo 的 Linux 后端纯 Go、运行期 `dlopen`，编译应用不需要额外 build tag。
 
 gio 按钮同样要求对应版本的基础镜像已经推送；`gio_version` 留空表示解析上游最新稳定 tag（`go list -m gioui.org/cmd@latest`，例如 `v0.10.3`），解析失败时回退 `latest` 交给 `go install`。注意变体叫 gio、CLI 叫 `gogio`（模块 `gioui.org/cmd`），`gogio` 是打包工具（android / ios / tvos / js / windows / macos），没有 linux 目标也没有 `version` 子命令；镜像装 EGL/GLES、X11、Wayland、Vulkan 开发包与无头运行库，Dockerfile 第 1 层用 `pkg-config` 逐个断言这些开发包的 `.pc` 存在，缺一个就构建失败。
 

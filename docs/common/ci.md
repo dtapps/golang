@@ -69,7 +69,7 @@ GitHub 也按同样的节奏跑，变体按上面的时间依次执行；各变�
 
 | 按钮                                | event                      | 权限                       | 输入                                                                                |
 |-------------------------------------|----------------------------|----------------------------|-------------------------------------------------------------------------------------|
-| 打包 Golang 镜像（多架构）          | `web_trigger_build_golang` | owner / master / developer | `version`：留空 / 1.27 / 1.27.3                                                     |
+| 打包 Golang 镜像（多架构）          | `web_trigger_build_golang` | owner / master / developer | `version`：留空（动态跟最新稳定或 RC）/ 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2         |
 | 打包 Golang + fnpack 镜像（多架构） | `web_trigger_build_fnpack` | owner / master / developer | `version`：同上；`fnpack_version`：留空 / 1.3.4                                     |
 | 打包 Golang + wails3 镜像（多架构） | `web_trigger_build_wails3` | owner / master / developer | `version`：同上；`wails3_version`：留空 / v3.1.0 / v3.0.0-beta.34                   |
 | 打包 Golang + wails2 镜像（多架构） | `web_trigger_build_wails2` | owner / master / developer | `version`：同上；`wails2_version`：留空 / v2.17.1 / 2.17.1                          |
@@ -81,13 +81,13 @@ GitHub 也按同样的节奏跑，变体按上面的时间依次执行；各变�
 | 打包 Golang + asuka 镜像（多架构）  | `web_trigger_build_asuka`  | owner / master / developer | `version`：同上；`asuka_version`：留空 / v0.1.1 / 0.1.1                             |
 | 生成 Code Wiki                      | `web_trigger_codewiki`     | owner / master / developer | 无                                                                                  |
 
-`event` 必须与 workflow 文件里的事件键逐字一致，否则按钮点下去不会产生流水线。`<变体>_version` 留空表示先解析上游最新版本，再以 `--build-arg` 传入：
+`event` 必须与 workflow 文件里的事件键逐字一致，否则按钮点下去不会产生流水线。`<变体>_version` 留空表示先解析上游最新版本，再以 `--build-arg` 传入。正式版基座走 `@latest` / `<pkg>/latest`；预发布基座（`RESOLVE_PRE=yes`）则把候选版本按 semver 取最高（同 base 下正式版优先于 rc/beta/alpha，只有更高 base 的 rc 才胜出），因此不会用旧 rc 覆盖已发布的正式版：
 
 - `fnpack_version` 用 Dockerfile 的 `FNPACK_VERSION`（当前 `1.3.4`，上游没有 latest 查询接口，暂作为最新版本）。
 - `wails3_version` 解析 `go list -m github.com/wailsapp/wails/v3@latest`（如 `v3.1.0`）；`wails2_version` 解析 `github.com/wailsapp/wails/v2@latest`（如 `v2.17.1`）。
 - `wails3-wake-cli` 没有按钮输入：脚本读两份 `Dockerfile.wails3` 的 `ARG WAILS3_WAKE_VERSION`（默认 `latest`），再解析 `go list -m cnb.cool/dtapp/wails3-wake@latest`（如 `v1.0.0-beta.3`），结果写进 `wails3_wake_version`。
 - `fyne_version` 解析 `fyne.io/tools@latest`（如 `v1.7.4`；上游把 `v1.26.0` / `v1.26.1` 标了 retract，不要当成新版本）。
-- `mygo_version` 解析 `github.com/egoist/mygo@latest`（如 `v0.8.1`），`bun_version` 解析 npm 上的 `bun` 最新稳定版（如 `1.4.4`）。
+- `mygo_version` 解析 `github.com/egoist/mygo@latest`（如 `v0.8.1`），`bun_version` 解析 npm 上的 `bun` 最新版（如 `1.4.4`；预发布基座走 `dist-tags` + `pick_highest_npm`）。
 - `gio_version` 解析 `gioui.org/cmd@latest`（gogio CLI，如 `v0.10.3`）。
 - `nsgo_version` 解析 `github.com/nsgo-dev/nsgo@latest`（上游无 tag，得到伪版本，如 `v0.0.0-20251115000000-abcdef123456`）。
 - `viva_version` 解析 `github.com/vivaui/viva@latest`（如 `v0.6.4`）。

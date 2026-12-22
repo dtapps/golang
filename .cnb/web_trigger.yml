@@ -12,7 +12,8 @@ branch:
         inputs:
           version:
             name: Go 版本
-            description: 选填。Go 版本：留空 = 跟随 Dockerfile 的 GO_VERSION（golang:1-trixie，自动跟随最新稳定 Go）；也可填 1.27 或 1.27.3
+            description: 选填。Go 版本：留空 = 动态跟随最新正式版或 RC（探测 golang:1-trixie 与 <下一 minor>-rc-trixie）；也可填 1.27 / 1.27.3 / 1.28rc1
+              / 1.28beta2
             required: false
             type: input
             default: ''
@@ -27,13 +28,13 @@ branch:
         inputs:
           version:
             name: Go 版本
-            description: 选填。对应基础镜像的 Go 版本：留空 = 跟随 Dockerfile 的 GO_VERSION（最新稳定 Go）；也可填 1.27 或 1.27.3
+            description: 选填。对应基础镜像的 Go 版本：留空 = 动态跟最新正式版或 RC；也可填 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2
             required: false
             type: input
             default: ''
           fnpack_version:
             name: fnpack 版本
-            description: 选填。fnpack 版本：留空 = 使用 Dockerfile 的 FNPACK_VERSION（当前 1.2.3，暂作为最新版本）；也可填 1.2.3
+            description: 选填。fnpack 版本：留空 = 使用 Dockerfile 的 FNPACK_VERSION（当前 1.3.4，暂作为最新版本）；也可填 1.3.4
             required: false
             type: input
             default: ''
@@ -49,7 +50,7 @@ branch:
         inputs:
           version:
             name: Go 版本
-            description: 选填。对应基础镜像的 Go 版本：留空 = 跟随 Dockerfile 的 GO_VERSION（最新稳定 Go）；也可填 1.27 或 1.27.3
+            description: 选填。对应基础镜像的 Go 版本：留空 = 动态跟最新正式版或 RC；也可填 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2
             required: false
             type: input
             default: ''
@@ -71,7 +72,7 @@ branch:
         inputs:
           version:
             name: Go 版本
-            description: 选填。对应基础镜像的 Go 版本：留空 = 跟随 Dockerfile 的 GO_VERSION（最新稳定 Go）；也可填 1.27 或 1.27.3
+            description: 选填。对应基础镜像的 Go 版本：留空 = 动态跟最新正式版或 RC；也可填 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2
             required: false
             type: input
             default: ''
@@ -93,7 +94,7 @@ branch:
         inputs:
           version:
             name: Go 版本
-            description: 选填。对应基础镜像的 Go 版本：留空 = 跟随 Dockerfile 的 GO_VERSION（最新稳定 Go）；也可填 1.27 或 1.27.3
+            description: 选填。对应基础镜像的 Go 版本：留空 = 动态跟最新正式版或 RC；也可填 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2
             required: false
             type: input
             default: ''
@@ -115,7 +116,7 @@ branch:
         inputs:
           version:
             name: Go 版本
-            description: 选填。对应基础镜像的 Go 版本：留空 = 跟随 Dockerfile 的 GO_VERSION（最新稳定 Go）；也可填 1.27 或 1.27.3
+            description: 选填。对应基础镜像的 Go 版本：留空 = 动态跟最新正式版或 RC；也可填 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2
             required: false
             type: input
             default: ''
@@ -143,7 +144,7 @@ branch:
         inputs:
           version:
             name: Go 版本
-            description: 选填。对应基础镜像的 Go 版本：留空 = 跟随 Dockerfile 的 GO_VERSION（最新稳定 Go）；也可填 1.27 或 1.27.3
+            description: 选填。对应基础镜像的 Go 版本：留空 = 动态跟最新正式版或 RC；也可填 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2
             required: false
             type: input
             default: ''
@@ -165,7 +166,7 @@ branch:
         inputs:
           version:
             name: Go 版本
-            description: 选填。对应基础镜像的 Go 版本：留空 = 跟随 Dockerfile 的 GO_VERSION（最新稳定 Go）；也可填 1.27 或 1.27.3
+            description: 选填。对应基础镜像的 Go 版本：留空 = 动态跟最新正式版或 RC；也可填 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2
             required: false
             type: input
             default: ''
@@ -188,7 +189,7 @@ branch:
         inputs:
           version:
             name: Go 版本
-            description: 选填。对应基础镜像的 Go 版本：留空 = 跟随 Dockerfile 的 GO_VERSION（最新稳定 Go）；也可填 1.27 或 1.27.3
+            description: 选填。对应基础镜像的 Go 版本：留空 = 动态跟最新正式版或 RC；也可填 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2
             required: false
             type: input
             default: ''
@@ -210,7 +211,7 @@ branch:
         inputs:
           version:
             name: Go 版本
-            description: 选填。对应基础镜像的 Go 版本：留空 = 跟随 Dockerfile 的 GO_VERSION（最新稳定 Go）；也可填 1.27 或 1.27.3
+            description: 选填。对应基础镜像的 Go 版本：留空 = 动态跟最新正式版或 RC；也可填 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2
             required: false
             type: input
             default: ''

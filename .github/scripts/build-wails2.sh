@@ -29,8 +29,8 @@
 #   REVISION       默认 GITHUB_SHA
 #   IMAGE_SOURCE   默认 https://github.com/<GITHUB_REPOSITORY>
 #   version        选填，Go 版本：留空 = Dockerfile 的 GO_VERSION；
-#                  也可填 1.27 / 1.27.3
-#   wails2_version 选填，wails2 版本：留空 / latest = 解析上游最新稳定 tag
+#                  也可填 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2
+#   wails2_version 选填，wails2 版本：留空 / latest = 解析上游最新版（预发布基座时含预发布）
 #                  （如 v2.17.1）；也可填 v2.17.1 / 2.17.1
 #
 # 版本解析为什么要先做：层缓存按 build-arg 的值算缓存键。每天都传字符串
@@ -180,7 +180,7 @@ normalize_tag() (
   esac
 )
 
-# 在基础镜像里解析 wails2 的最新稳定版本。
+# 在基础镜像里解析 wails2 的最新版本（预发布基座时含预发布）。
 # 放在容器里跑：不依赖 runner 装了 go / curl，模块路径与 tag 对应关系也交给 go
 # （wails 的 v2 模块在仓库 v2/ 子目录，go list 会给出正确的 vX.Y.Z）。
 resolve_wails2_latest() {
@@ -188,10 +188,32 @@ resolve_wails2_latest() {
   if [ -n "${DOCKERFILE_GOPROXY}" ]; then
     set -- "$@" -e "GOPROXY=${DOCKERFILE_GOPROXY}"
   fi
+  set -- "$@" -e "RESOLVE_PRE=${PRE_RELEASE:-no}"
   script_resolve=$(
     cat <<'RESOLVE_EOF'
 set -eu
-go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2@latest
+# 取最高版本。RESOLVE_PRE=yes（基座是 Go 预发布）时连 rc / beta 一起算：
+#   · @latest 永远不返回预发布，只能拿 -versions 列表自己挑；
+#   · 列表里混着 v2.21.0-ed8efe6a-nightly 这类 nightly / 伪版本，必须滤掉，
+#     否则挑到的是 nightly 而不是 rc；
+#   · semver 顺序：同一 base 下 正式版 > rc > beta > alpha，rc10 > rc2（按数字比）。
+pick_highest() (
+  awk '{
+    v=$0; sub(/^v/, "", v)
+    if (v !~ /^[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta|alpha)\.?[0-9]+)?$/) next
+    n=split(v, a, "-"); base=a[1]; pre=(n > 1 ? a[2] : "")
+    split(base, b, ".")
+    kind=pre; num=0
+    if (pre != "") { num=pre; gsub(/[^0-9]/, "", num); gsub(/[0-9.]/, "", kind) }
+    printf "%05d %05d %05d %d %s %05d %s\n", b[1], b[2], b[3], (pre == "" ? 1 : 0), (kind == "" ? "stable" : kind), num, $0
+  }' | sort -k1,1n -k2,2n -k3,3n -k4,4n -k5,5 -k6,6n | tail -n 1 | awk '{print $NF}'
+)
+
+if [ "${RESOLVE_PRE:-no}" = "yes" ]; then
+  go list -m -versions 'github.com/wailsapp/wails/v2' 2>/dev/null | tr ' ' '\n' | pick_highest || true
+else
+  go list -m -f '{{.Version}}' 'github.com/wailsapp/wails/v2@latest'
+fi
 RESOLVE_EOF
   )
   # 用 base64 传给 sh -c，避免走 stdin：CNB 上 `docker run -i ... sh -s <<EOF`
@@ -278,11 +300,11 @@ fi
 case "$version" in
   '' | latest) : ;;
   *)
-    printf '%s' "${version}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$' \
-      || die "version 只接受 1.27 / 1.27.3，收到：${version}"
+    printf '%s' "${version}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)?$' \
+      || die "version 只接受 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2，收到：${version}"
     ;;
 esac
-# wails2_version 留空 / latest：解析上游最新稳定 tag；
+# wails2_version 留空 / latest：解析上游最新版（预发布基座时含预发布）；
 # 也可以钉具体 tag，允许预发布后缀。
 case "$wails2_version" in
   '' | latest) : ;;
@@ -313,11 +335,40 @@ WAILS2_VERSION_DEFAULT="$(read_arg WAILS2_VERSION "$DOCKERFILE_WAILS2")"
 # ---------- 3. 解析实际 Go 版本 ----------
 info "解析基座 golang:${GO_REF} 的实际版本"
 GO_REAL="$(docker run --rm "golang:${GO_REF}" go version 2>/dev/null \
-  | sed -n 's/^go version go\([0-9][0-9.]*\) .*/\1/p' || true)"
-printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+  | sed -n 's/^go version go\([^[:space:]]*\) .*/\1/p' || true)"
+printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)?$' \
   || die "无法解析 golang:${GO_REF} 的 Go 版本（得到：${GO_REAL:-空}），检查 Docker 服务与网络"
-# 滚动 minor 固定取 major.minor（1.27.3 → 1.27）
-MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2)"
+
+# ---------- 3.0 动态探测 Go RC 通道 ----------
+# golang:1-trixie 只跟最新正式版，不会自动包含 RC；官方另发
+# <次版本>-rc-<debian> 浮动 tag（如 golang:1.28-rc-trixie → go1.28rc1）。
+# version 留空时探测它：存在就切到 RC 通道构建预发布版本，
+# 由后面的 PRE_TAG 逻辑只滚 1.28rc，不顶替 1.27 / latest。
+if [ -z "${version}" ]; then
+  NEXT_MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2 | awk -F. '{printf "%d.%d", $1, $2 + 1}')"
+  RC_REF="golang:${NEXT_MINOR}-rc-${DEBIAN_VERSION}"
+  if docker buildx imagetools inspect "${RC_REF}" >/dev/null 2>&1; then
+    RC_REAL="$(docker run --rm "${RC_REF}" go version 2>/dev/null \
+      | sed -n 's/^go version go\([^[:space:]]*\) .*/\1/p' || true)"
+    if printf '%s' "${RC_REAL}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)?$'; then
+      GO_VERSION="${NEXT_MINOR}-rc"
+      GO_REF="${RC_REF}"
+      GO_REAL="${RC_REAL}"
+      info "检测到 RC 通道 ${RC_REF}（go${GO_REAL}），本次构建预发布版本"
+    fi
+  fi
+fi
+
+# 滚动 minor 固定取 major.minor（1.27.3 → 1.27，1.28rc1 → 1.28）
+MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2 | sed 's/[^0-9.].*$//')"
+# 预发布（1.28rc1 / 1.28beta2）：<major.minor> / latest 是正式版的位置，不能被 RC 顶掉；
+# 只额外滚一个同通道标签，以 Go 版本号为准：1.28rc1 → 1.28rc，1.28beta2 → 1.28beta。
+case "${GO_REAL}" in
+  *rc[0-9]*) PRE_TAG="${MINOR}rc" ;;
+  *beta[0-9]*) PRE_TAG="${MINOR}beta" ;;
+  *) PRE_TAG="" ;;
+esac
+if [ -n "${PRE_TAG}" ]; then PRE_RELEASE=yes; else PRE_RELEASE=no; fi
 
 # ---------- 3.1 解析 wails2 版本（层缓存的前提） ----------
 DOCKERFILE_GOPROXY="$(read_env GOPROXY "$DOCKERFILE_GOLANG")"
@@ -330,9 +381,9 @@ case "$wails2_version" in
     else
       WAILS2_LATEST="$(resolve_wails2_latest 2>/dev/null \
         | tr -d '[:space:]' || true)"
-      if printf '%s' "${WAILS2_LATEST}" | grep -Eq '^v2\.[0-9]+\.[0-9]+$'; then
+      if printf '%s' "${WAILS2_LATEST}" | grep -Eq '^v2\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
         WAILS2_VERSION="${WAILS2_LATEST}"
-        info "wails2_version 留空：解析到上游最新稳定版 ${WAILS2_VERSION}"
+        info "wails2_version 留空：解析到上游最新版 ${WAILS2_VERSION}"
       else
         WAILS2_VERSION="latest"
         warn "无法解析 wails2 最新版本（得到：${WAILS2_LATEST:-空}），回退 latest：本次由 Dockerfile 在构建时解析，层缓存不生效"
@@ -359,6 +410,8 @@ info "WAILS2_IMAGE   ${WAILS2_IMAGE}"
 info "GO_REF         golang:${GO_REF}"
 info "GO_REAL        ${GO_REAL}"
 info "MINOR          ${MINOR}"
+info "PRE_RELEASE    ${PRE_RELEASE}"
+info "PRE_TAG        ${PRE_TAG:-<无>}"
 info "STAMP          ${STAMP}"
 info "WAILS2         ${WAILS2_VERSION}"
 info "SOURCE         ${IMAGE_SOURCE}"
@@ -586,7 +639,12 @@ label_version="$(docker image inspect \
 
 # ---------- 12. 提升可变标签（冒烟通过、且基础镜像的移动标签已就位） ----------
 # 先确认 golang:<tag> 也指向本次 <go 版本>，避免 wails2 的 latest 跑到基础镜像前面。
-for tag in "${MINOR}" latest; do
+if [ "${PRE_RELEASE}" = "yes" ]; then
+  PROMOTE_TAGS="${PRE_TAG}"
+else
+  PROMOTE_TAGS="${MINOR} latest"
+fi
+for tag in ${PROMOTE_TAGS}; do
   # inspect 读失败不能当成「基座未对齐」静默跳过：重试 3 次仍读不到时打明确告警。
   base_tag_digest=""
   inspect_n=1

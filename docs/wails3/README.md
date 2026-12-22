@@ -36,13 +36,15 @@ pkg-config --exists ayatana-appindicator3-0.1
 
 为什么要先在 CI 里解析成具体版本：buildx 的层缓存按 build-arg 的**值**算缓存键。每天都传字符串 `latest`，缓存键永远不变，编译 `wails3` 的那一层会一直命中第一次的产物，wails3 再也不升级。解析成 `v3.1.0` 之后，上游没发新版就全命中，发新版才重建那一层。
 
+预发布基座（`RESOLVE_PRE=yes`）时，脚本改用 `-versions` + `pick_highest` 按 semver 取最高：同一 base 下正式版优先于 rc/beta/alpha，只有更高 base 的 rc 才会胜出，旧 rc 不会顶掉已发布的正式版；正式版基座仍走 `@latest`。
+
 解析失败（GOPROXY 网络问题）时脚本会 `警告` 并回退 `latest`，本次构建由 Dockerfile 在构建时解析（镜像仍然可用，只是层缓存不生效、元数据里的 `wails3_version` 会记成 `latest`）。
 
 **解析到的版本会写进元数据 `wails3_version`，但不占标签**——标签里的版本是 Go 版本，与基座同名标签一一对应。
 
 ### wails3-wake 的版本
 
-`WAILS3_WAKE_VERSION` 同样默认 `latest`：脚本构建前用 `go list -m cnb.cool/dtapp/wails3-wake@latest` 解析（当前是 `v1.0.0-beta.3` 这类预发布 tag）再 `--build-arg` 传入，解析失败回退 `latest` 交给 Dockerfile 在构建时解析。它没有手动触发输入，要钉版本就改两份 `Dockerfile.wails3` 的 `ARG WAILS3_WAKE_VERSION`。解析结果写进元数据 `wails3_wake_version`，同样不占标签。
+`WAILS3_WAKE_VERSION` 同样默认 `latest`：脚本构建前解析（当前是 `v1.0.0-beta.3` 这类预发布 tag）再 `--build-arg` 传入：正式版基座用 `go list -m ...@latest`，预发布基座用 `go list -m -versions` + `pick_highest`，解析失败回退 `latest` 交给 Dockerfile 在构建时解析。它没有手动触发输入，要钉版本就改两份 `Dockerfile.wails3` 的 `ARG WAILS3_WAKE_VERSION`。解析结果写进元数据 `wails3_wake_version`，同样不占标签。
 
 ## 快速使用
 
@@ -69,7 +71,7 @@ docker pull ghcr.io/dtapps/golang/wails3@sha256:<wails3_digest>
 
 ## 地址与标签
 
-与基座同一套契约（`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`），`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升；完整契约见 [../common/tags.md](../common/tags.md)。wails3 自身的版本**不占标签**（上游按周发版，标签数量会失控）：要复现某一份产物用元数据里的 `wails3_digest`，要回到某个 wails3 版本请手动触发并填 `wails3_version`。
+与基座同一套契约（`<go 版本>` / `<major.minor>` / `latest` / `<minor>rc` / `<minor>beta` / `<go 版本>-linux-{amd64,arm64}`），对应通道标签（正式版 `<major.minor>` / `latest`，预发布 `<minor>rc` / `<minor>beta`）只在基座对应标签已指向同一 digest 时提升；完整契约见 [../common/tags.md](../common/tags.md)。wails3 自身的版本**不占标签**（上游按周发版，标签数量会失控）：要复现某一份产物用元数据里的 `wails3_digest`，要回到某个 wails3 版本请手动触发并填 `wails3_version`。
 
 ## 冒烟断言
 

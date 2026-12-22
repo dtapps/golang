@@ -15,7 +15,7 @@ ARG DEBIAN_VERSION=trixie
 FROM golang:${GO_VERSION}-${DEBIAN_VERSION}
 ```
 
-`GO_VERSION` 默认 `1`，即 `golang:1-trixie` 浮动标签，每次构建自动跟随最新稳定 Go（跨 minor 与大版本）；需要钉版本时填 `1.27` 或 `1.27.3`。实际 Go 版本由构建脚本解析后写进镜像标签。
+`GO_VERSION` 默认 `1`，即 `golang:1-trixie` 浮动标签，每次构建自动跟随最新稳定 Go（跨 minor 与大版本）；CI 在 `version` 留空时还会探测官方 RC 浮动通道（如 `golang:1.28-rc-trixie`），存在则切到该通道。需要钉版本时填 `1.27` / `1.27.3` / `1.28rc1` / `1.28beta2`。实际 Go 版本由构建脚本解析后写进镜像标签。
 
 构建阶段重新声明的 ARG：
 
@@ -139,33 +139,35 @@ COPY --chmod=0755 .cnb/docker/install-tool.sh /usr/local/bin/install-tool
 
 `latest` 默认值只用于不经过 CI 的裸 `docker build`，此时由 Dockerfile 在构建时自行解析（行为和以前一致，只是没有缓存收益）。出现问题时用 `--build-arg`（或改默认值）钉回具体版本：
 
-| ARG                         | 默认值   | 对应工具                  | latest 的解析渠道                                           |
-|-----------------------------|----------|---------------------------|-------------------------------------------------------------|
-| `UPX_VERSION`               | `latest` | UPX                       | `releases.atom` 第一个稳定 tag                              |
-| `NODE_VERSION`              | `latest` | Node.js                   | `dist/index.json` 第一个非预发布版本                        |
-| `NFPM_VERSION`              | `latest` | nfpm                      | `go install @latest`（钉版本格式 `vX.Y.Z`）                 |
-| `PNPM_VERSION`              | `latest` | pnpm                      | npm registry 的 `pnpm@latest`                               |
-| `EDGEONE_VERSION`           | `latest` | edgeone（EdgeOne Pages）  | npm registry 的 `edgeone@latest`                            |
-| `WRANGLER_VERSION`          | `latest` | wrangler（Cloudflare）    | npm registry 的 `wrangler@latest`                           |
-| `ESA_CLI_VERSION`           | `latest` | esa-cli（阿里云 ESA）     | npm registry 的 `esa-cli@latest`                            |
-| `HUGO_VERSION`              | `latest` | hugo（Hugo，extended）    | `go list -m github.com/gohugoio/hugo@latest`                |
-| `SQLC_VERSION`              | `latest` | sqlc                      | `go install @latest`                                        |
-| `ENT_VERSION`               | `latest` | ent / entc                | 同上                                                        |
-| `GOLANGCI_LINT_VERSION`     | `latest` | golangci-lint             | 同上                                                        |
-| `GOVULNCHECK_VERSION`       | `latest` | govulncheck               | 同上                                                        |
-| `SHFMT_VERSION`             | `latest` | shfmt                     | 同上                                                        |
-| `DOCKERFMT_VERSION`         | `latest` | dockerfmt                 | 同上                                                        |
-| `YAMLFMT_VERSION`           | `latest` | yamlfmt                   | 同上                                                        |
-| `GOJQ_VERSION`              | `latest` | gojq                      | 同上                                                        |
-| `GOSQLFORMATTER_VERSION`    | `latest` | wasilibs/go-sql-formatter | 同上                                                        |
-| `GOTESTSUM_VERSION`         | `latest` | gotestsum                 | 同上                                                        |
-| `MARKDOWNFMT_VERSION`       | `latest` | markdownfmt               | 同上                                                        |
-| `JSONFMT_VERSION`           | `latest` | mitranim/jsonfmt          | 同上                                                        |
-| `GOCOVER_COBERTURA_VERSION` | `latest` | gocover-cobertura         | `go install @latest`                                        |
-| `GCOV2LCOV_VERSION`         | `latest` | gcov2lcov                 | `go install @latest`                                        |
-| `TASK_VERSION`              | `latest` | task（go-task）           | `go install @latest`                                        |
-| `GH_VERSION`                | `latest` | GitHub CLI（gh）          | `go list -m github.com/cli/cli/v2@latest`                   |
-| `CNB_CLI_VERSION`           | `latest` | CNB CLI（cnb）            | npm registry 的 `@cnbcool/cnb-cli@latest`（版本号不带 `v`） |
+CI 解析时还受 `RESOLVE_PRE` 影响：正式版基座（`RESOLVE_PRE=no`）只用下表渠道取稳定版；预发布基座（`RESOLVE_PRE=yes`）时 Go 工具走 `go list -m -versions` + `pick_highest`、Node 走 `dist/index.json` 第一条（含预发布）、npm 走 `dist-tags` + `pick_highest_npm`，同一 base 下正式版优先于 rc/beta，只有更高 base 的 rc 才胜出。
+
+| ARG                         | 默认值   | 对应工具                  | latest 的解析渠道                                                                        |
+|-----------------------------|----------|---------------------------|------------------------------------------------------------------------------------------|
+| `UPX_VERSION`               | `latest` | UPX                       | `releases.atom` 第一个稳定 tag                                                           |
+| `NODE_VERSION`              | `latest` | Node.js                   | `dist/index.json` 第一个非预发布版本（`RESOLVE_PRE=yes` 时不滤预发布）                   |
+| `NFPM_VERSION`              | `latest` | nfpm                      | `go install @latest`（钉版本格式 `vX.Y.Z`）                                              |
+| `PNPM_VERSION`              | `latest` | pnpm                      | npm registry 的 `pnpm@latest`（`RESOLVE_PRE=yes` 时走 `dist-tags` + `pick_highest_npm`） |
+| `EDGEONE_VERSION`           | `latest` | edgeone（EdgeOne Pages）  | npm registry 的 `edgeone@latest`（同上）                                                 |
+| `WRANGLER_VERSION`          | `latest` | wrangler（Cloudflare）    | npm registry 的 `wrangler@latest`（同上）                                                |
+| `ESA_CLI_VERSION`           | `latest` | esa-cli（阿里云 ESA）     | npm registry 的 `esa-cli@latest`（同上）                                                 |
+| `HUGO_VERSION`              | `latest` | hugo（Hugo，extended）    | `go list -m github.com/gohugoio/hugo@latest`                                             |
+| `SQLC_VERSION`              | `latest` | sqlc                      | `go install @latest`                                                                     |
+| `ENT_VERSION`               | `latest` | ent / entc                | 同上                                                                                     |
+| `GOLANGCI_LINT_VERSION`     | `latest` | golangci-lint             | 同上                                                                                     |
+| `GOVULNCHECK_VERSION`       | `latest` | govulncheck               | 同上                                                                                     |
+| `SHFMT_VERSION`             | `latest` | shfmt                     | 同上                                                                                     |
+| `DOCKERFMT_VERSION`         | `latest` | dockerfmt                 | 同上                                                                                     |
+| `YAMLFMT_VERSION`           | `latest` | yamlfmt                   | 同上                                                                                     |
+| `GOJQ_VERSION`              | `latest` | gojq                      | 同上                                                                                     |
+| `GOSQLFORMATTER_VERSION`    | `latest` | wasilibs/go-sql-formatter | 同上                                                                                     |
+| `GOTESTSUM_VERSION`         | `latest` | gotestsum                 | 同上                                                                                     |
+| `MARKDOWNFMT_VERSION`       | `latest` | markdownfmt               | 同上                                                                                     |
+| `JSONFMT_VERSION`           | `latest` | mitranim/jsonfmt          | 同上                                                                                     |
+| `GOCOVER_COBERTURA_VERSION` | `latest` | gocover-cobertura         | `go install @latest`                                                                     |
+| `GCOV2LCOV_VERSION`         | `latest` | gcov2lcov                 | `go install @latest`                                                                     |
+| `TASK_VERSION`              | `latest` | task（go-task）           | `go install @latest`                                                                     |
+| `GH_VERSION`                | `latest` | GitHub CLI（gh）          | `go list -m github.com/cli/cli/v2@latest`                                                |
+| `CNB_CLI_VERSION`           | `latest` | CNB CLI（cnb）            | npm registry 的 `@cnbcool/cnb-cli@latest`（版本号不带 `v`）                              |
 
 `go install @latest` 走模块路径解析：各工具的模块路径带 `/v2`、`/v3` 等后缀，latest 不会自动跨 major；major 升级需要改 Dockerfile 里的模块路径。
 

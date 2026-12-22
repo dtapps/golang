@@ -6,7 +6,7 @@
 
 ## 镜像里有什么
 
-- 基座：`golang:1-trixie`（Debian trixie，自动跟随最新稳定 Go）
+- 基座：`golang:1-trixie`（Debian trixie；CI 在 `version` 留空时还探测官方 RC 浮动通道，自动跟随最新稳定版或 RC）
 - 下载与打包工具：UPX、nfpm；另有 `wixl` / `wixl-data`（msitools），在 Linux 上直接编译 Windows MSI
 - Node.js 26 + npm + pnpm 12
 - 网站部署 CLI（npm 全局）：腾讯 EdgeOne Pages（`edgeone`）、Cloudflare Workers（`wrangler`）、阿里云 ESA（`esa-cli` / `esa`）；另有 Hugo（`hugo`，static site generator，官方 extended 二进制）

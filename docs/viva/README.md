@@ -85,6 +85,8 @@ find /usr/share/vulkan/icd.d -name '*.json' -print -quit
 
 为什么要先在 CI 里解析成具体版本：buildx 的层缓存按 build-arg 的**值**算缓存键。每天都传字符串 `latest`，缓存键永远不变，viva 安装那层会一直命中第一次的产物，viva 再也不升级。解析成 `v0.6.12` 之后，上游没发新版就全命中，发新版才重建那一层。
 
+预发布基座（`RESOLVE_PRE=yes`）时，脚本改用 `-versions` + `pick_highest` 按 semver 取最高：同一 base 下正式版优先于 rc/beta/alpha，只有更高 base 的 rc 才会胜出，旧 rc 不会顶掉已发布的正式版；正式版基座仍走 `@latest`。
+
 解析失败（GOPROXY 网络问题）时脚本会 `警告` 并回退 `latest`，本次构建由 Dockerfile 在构建时解析（镜像仍然可用，只是层缓存不生效、元数据里的 `viva_version` 会记成 `latest`）。
 
 **解析到的版本会写进元数据 `viva_version`，但不占标签**——标签里的版本是 Go 版本，与基座同名标签一一对应。
@@ -124,7 +126,7 @@ GUI 需要显示环境：容器里没有显示器时用镜像自带的 `Xvfb`（
 
 ## 地址与标签
 
-与基座同一套契约（`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`），`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升；完整契约见 [../common/tags.md](../common/tags.md)。viva 的 CLI 版本**不占标签**：要复现某一份产物用元数据里的 `viva_digest`，要回到某个版本请手动触发并填 `viva_version`。
+与基座同一套契约（`<go 版本>` / `<major.minor>` / `latest` / `<minor>rc` / `<minor>beta` / `<go 版本>-linux-{amd64,arm64}`），对应通道标签（正式版 `<major.minor>` / `latest`，预发布 `<minor>rc` / `<minor>beta`）只在基座对应标签已指向同一 digest 时提升；完整契约见 [../common/tags.md](../common/tags.md)。viva 的 CLI 版本**不占标签**：要复现某一份产物用元数据里的 `viva_digest`，要回到某个版本请手动触发并填 `viva_version`。
 
 ## 冒烟断言
 

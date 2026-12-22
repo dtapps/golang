@@ -27,7 +27,7 @@
 #   REVISION       默认 GITHUB_SHA
 #   IMAGE_SOURCE   默认 https://github.com/<GITHUB_REPOSITORY>
 #   version        选填，Go 版本：留空 = Dockerfile 的 GO_VERSION；
-#                  也可填 1.27 / 1.27.3
+#                  也可填 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2
 #   fnpack_version 选填，fnpack 版本：留空 / latest = Dockerfile 的
 #                  FNPACK_VERSION（当前 1.3.4，暂作为最新版本）；也可填 1.3.4
 #
@@ -235,8 +235,8 @@ fi
 case "$version" in
   '' | latest) : ;;
   *)
-    printf '%s' "${version}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$' \
-      || die "version 只接受 1.27 / 1.27.3，收到：${version}"
+    printf '%s' "${version}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)?$' \
+      || die "version 只接受 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2，收到：${version}"
     ;;
 esac
 # fnpack_version 留空 / latest：使用 Dockerfile 的默认值（当前 1.3.4），
@@ -280,11 +280,40 @@ esac
 # ---------- 3. 解析实际 Go 版本 ----------
 info "解析基座 golang:${GO_REF} 的实际版本"
 GO_REAL="$(docker run --rm "golang:${GO_REF}" go version 2>/dev/null \
-  | sed -n 's/^go version go\([0-9][0-9.]*\) .*/\1/p' || true)"
-printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+  | sed -n 's/^go version go\([^[:space:]]*\) .*/\1/p' || true)"
+printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)?$' \
   || die "无法解析 golang:${GO_REF} 的 Go 版本（得到：${GO_REAL:-空}），检查 Docker 服务与网络"
-# 滚动 minor 固定取 major.minor（1.27.3 → 1.27）
-MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2)"
+
+# ---------- 3.0 动态探测 Go RC 通道 ----------
+# golang:1-trixie 只跟最新正式版，不会自动包含 RC；官方另发
+# <次版本>-rc-<debian> 浮动 tag（如 golang:1.28-rc-trixie → go1.28rc1）。
+# version 留空时探测它：存在就切到 RC 通道构建预发布版本，
+# 由后面的 PRE_TAG 逻辑只滚 1.28rc，不顶替 1.27 / latest。
+if [ -z "${version}" ]; then
+  NEXT_MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2 | awk -F. '{printf "%d.%d", $1, $2 + 1}')"
+  RC_REF="golang:${NEXT_MINOR}-rc-${DEBIAN_VERSION}"
+  if docker buildx imagetools inspect "${RC_REF}" >/dev/null 2>&1; then
+    RC_REAL="$(docker run --rm "${RC_REF}" go version 2>/dev/null \
+      | sed -n 's/^go version go\([^[:space:]]*\) .*/\1/p' || true)"
+    if printf '%s' "${RC_REAL}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)?$'; then
+      GO_VERSION="${NEXT_MINOR}-rc"
+      GO_REF="${RC_REF}"
+      GO_REAL="${RC_REAL}"
+      info "检测到 RC 通道 ${RC_REF}（go${GO_REAL}），本次构建预发布版本"
+    fi
+  fi
+fi
+
+# 滚动 minor 固定取 major.minor（1.27.3 → 1.27，1.28rc1 → 1.28）
+MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2 | sed 's/[^0-9.].*$//')"
+# 预发布（1.28rc1 / 1.28beta2）：<major.minor> / latest 是正式版的位置，不能被 RC 顶掉；
+# 只额外滚一个同通道标签，以 Go 版本号为准：1.28rc1 → 1.28rc，1.28beta2 → 1.28beta。
+case "${GO_REAL}" in
+  *rc[0-9]*) PRE_TAG="${MINOR}rc" ;;
+  *beta[0-9]*) PRE_TAG="${MINOR}beta" ;;
+  *) PRE_TAG="" ;;
+esac
+if [ -n "${PRE_TAG}" ]; then PRE_RELEASE=yes; else PRE_RELEASE=no; fi
 
 # ---------- 4. 时间戳与标签 ----------
 BUILD_DATE="$(git log -1 --format=%cI 2>/dev/null || true)"
@@ -299,6 +328,8 @@ info "FNPACK_IMAGE   ${FNPACK_IMAGE}"
 info "GO_REF         golang:${GO_REF}"
 info "GO_REAL        ${GO_REAL}"
 info "MINOR          ${MINOR}"
+info "PRE_RELEASE    ${PRE_RELEASE}"
+info "PRE_TAG        ${PRE_TAG:-<无>}"
 info "STAMP          ${STAMP}"
 info "FNPACK         ${FNPACK_VERSION}"
 info "SOURCE         ${IMAGE_SOURCE}"
@@ -509,7 +540,12 @@ label_version="$(docker image inspect \
 
 # ---------- 12. 提升可变标签（冒烟通过、且基础镜像的移动标签已就位） ----------
 # 先确认 golang:<tag> 也指向本次 <go 版本>，避免 fnpack 的 latest 跑到基础镜像前面。
-for tag in "${MINOR}" latest; do
+if [ "${PRE_RELEASE}" = "yes" ]; then
+  PROMOTE_TAGS="${PRE_TAG}"
+else
+  PROMOTE_TAGS="${MINOR} latest"
+fi
+for tag in ${PROMOTE_TAGS}; do
   # inspect 读失败不能当成「基座未对齐」静默跳过：重试 3 次仍读不到时打明确告警。
   base_tag_digest=""
   inspect_n=1

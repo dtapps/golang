@@ -26,7 +26,7 @@
 #   REVISION       默认 GITHUB_SHA
 #   IMAGE_SOURCE   默认 https://github.com/<GITHUB_REPOSITORY>
 #   version        选填，Go 版本：留空 = Dockerfile 的 GO_VERSION；
-#                  也可填 1.27 / 1.27.3
+#                  也可填 1.27 / 1.27.3 / 1.28rc1 / 1.28beta2
 #
 # 镜像源：Go / APT / npm / GitHub Release / nodejs.org 全走官方默认；CNB 侧才用国内镜像。
 #
@@ -304,18 +304,49 @@ v[0-9]*) printf 'UPX_VERSION=%s\n' "${upx_tag#v}" ;;
 *) echo "无法解析 UPX 版本（得到：${upx_tag:-空}），本次用 latest" >&2 ;;
 esac
 
-# Node.js：dist/index.json 第一个非预发布版本
+# Node.js：dist/index.json 按新→旧排序，第一个就是最新。
+# RESOLVE_PRE=yes（基座是 Go 预发布）时不滤 -rc / -alpha：Node 的预发布没有单独的
+# 通道接口，只在 index.json 里以 v27.0.0-alpha.0.4.0 这种形式出现。
 if [ -n "${NODE_MIRROR:-}" ]; then NODE_BASE="${NODE_MIRROR%/}/nodejs.org/dist"; else NODE_BASE="https://nodejs.org/dist"; fi
 node_tag="$(curl -fsSL "${NODE_BASE}/index.json" 2>/dev/null \
   | grep -oE '"version"[[:space:]]*:[[:space:]]*"v[0-9][^"]*"' \
   | sed 's/.*"\(v[0-9][^"]*\)"$/\1/' \
-  | grep -v -- '-' | head -n 1 || true)"
+  | { if [ "${RESOLVE_PRE:-no}" = "yes" ]; then cat; else grep -v -- '-'; fi; } \
+  | head -n 1 || true)"
 case "${node_tag}" in
 v[0-9]*) printf 'NODE_VERSION=%s\n' "${node_tag#v}" ;;
 *) echo "无法解析 Node.js 版本（得到：${node_tag:-空}），本次用 latest" >&2 ;;
 esac
 
-# npm 全局 CLI：npm registry 的 <pkg>@latest（pnpm 与三个部署 CLI）
+# npm 版本排序：dist-tags 的值都是真实版本号（4.0.0-next.1 这类也在），
+# 同一 base 下正式版优先，预发布后缀按字典序（beta < next < rc）。
+pick_highest_npm() (
+  awk '{
+    if ($0 !~ /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$/) next
+    n=split($0, a, "-"); split(a[1], b, ".")
+    pre=(n > 1 ? a[2] : "stable")
+    printf "%05d %05d %05d %d %s %s\n", b[1], b[2], b[3], (n > 1 ? 0 : 1), pre, $0
+  }' | sort -k1,1n -k2,2n -k3,3n -k4,4n -k5,5 | tail -n 1 | awk '{print $NF}'
+)
+
+# npm 包的版本。RESOLVE_PRE=yes（基座是 Go 预发布）时连 beta / next / rc 通道一起算：
+#   · /<pkg>/latest 只给 latest 通道，预发布在 dist-tags 的 beta / next / rc 里；
+#   · dist-tags 里还有 latest-10 这类历史通道，按 semver 取最高自然只会落到最新那条；
+#   · scoped 包的 / 要编码成 %2f，dist-tags 接口才认。
+npm_version() (
+  pkg=$1
+  if [ "${RESOLVE_PRE:-no}" = "yes" ]; then
+    tags_pkg="$(printf '%s' "${pkg}" | sed 's|/|%2f|g')"
+    curl -fsSL "${NPM_REGISTRY%/}/-/package/${tags_pkg}/dist-tags" 2>/dev/null \
+      | grep -oE '"[0-9][^"]*"' | tr -d '"' | pick_highest_npm || true
+  else
+    curl -fsSL "${NPM_REGISTRY%/}/${pkg}/latest" 2>/dev/null \
+      | grep -oE '"version"[[:space:]]*:[[:space:]]*"[0-9][^"]*"' | head -n 1 \
+      | sed 's/.*"\([0-9][^"]*\)"$/\1/' || true
+  fi
+)
+
+# npm 全局 CLI：pnpm 与三个部署 CLI
 for pair in \
   PNPM_VERSION=pnpm \
   EDGEONE_VERSION=edgeone \
@@ -323,19 +354,15 @@ for pair in \
   ESA_CLI_VERSION=esa-cli; do
   var="${pair%%=*}"
   pkg="${pair#*=}"
-  pkg_ver="$(curl -fsSL "${NPM_REGISTRY%/}/${pkg}/latest" 2>/dev/null \
-    | grep -oE '"version"[[:space:]]*:[[:space:]]*"[0-9][^"]*"' | head -n 1 \
-    | sed 's/.*"\([0-9][^"]*\)"$/\1/' || true)"
+  pkg_ver="$(npm_version "${pkg}")"
   case "${pkg_ver}" in
   [0-9]*) printf '%s=%s\n' "${var}" "${pkg_ver}" ;;
   *) echo "无法解析 ${pkg} 版本（得到：${pkg_ver:-空}），本次用 latest" >&2 ;;
   esac
 done
 
-# CNB CLI：npm registry 的 @cnbcool/cnb-cli@latest（版本号不带 v，与 cnb.cool Releases 一致）
-cnb_ver="$(curl -fsSL "${NPM_REGISTRY%/}/@cnbcool/cnb-cli/latest" 2>/dev/null \
-  | grep -oE '"version"[[:space:]]*:[[:space:]]*"[0-9][^"]*"' | head -n 1 \
-  | sed 's/.*"\([0-9][^"]*\)"$/\1/' || true)"
+# CNB CLI：@cnbcool/cnb-cli（版本号不带 v，与 cnb.cool Releases 一致）
+cnb_ver="$(npm_version '@cnbcool/cnb-cli')"
 case "${cnb_ver}" in
 [0-9]*) printf 'CNB_CLI_VERSION=%s\n' "${cnb_ver}" ;;
 *) echo "无法解析 CNB CLI 版本（得到：${cnb_ver:-空}），本次用 latest" >&2 ;;
@@ -455,17 +482,40 @@ GO_REAL="$(docker run --rm "golang:${GO_REF}" go version 2>/dev/null \
 # 预发布同样走这条解析：golang:1.28rc1-trixie 的 go version 输出是 go1.28rc1
 printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)?$' \
   || die "无法解析 golang:${GO_REF} 的 Go 版本（得到：${GO_REAL:-空}）：确认该 tag 存在，且 Docker 服务与网络正常"
+
+# ---------- 3.0 动态探测 Go RC 通道 ----------
+# golang:1-trixie 只跟最新正式版，不会自动包含 RC；官方另发
+# <次版本>-rc-<debian> 浮动 tag（如 golang:1.28-rc-trixie → go1.28rc1）。
+# version 留空时探测它：存在就切到 RC 通道构建预发布版本，
+# 由后面的 PRE_TAG 逻辑只滚 1.28rc，不顶替 1.27 / latest。
+if [ -z "${version}" ]; then
+  NEXT_MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2 | awk -F. '{printf "%d.%d", $1, $2 + 1}')"
+  RC_REF="golang:${NEXT_MINOR}-rc-${DEBIAN_VERSION}"
+  if docker buildx imagetools inspect "${RC_REF}" >/dev/null 2>&1; then
+    RC_REAL="$(docker run --rm "${RC_REF}" go version 2>/dev/null \
+      | sed -n 's/^go version go\([^[:space:]]*\) .*/\1/p' || true)"
+    if printf '%s' "${RC_REAL}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)?$'; then
+      GO_VERSION="${NEXT_MINOR}-rc"
+      GO_REF="${RC_REF}"
+      GO_REAL="${RC_REAL}"
+      info "检测到 RC 通道 ${RC_REF}（go${GO_REAL}），本次构建预发布版本"
+    fi
+  fi
+fi
+
 BASE_DIGEST="$(docker buildx imagetools inspect "golang:${GO_REF}" \
   --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
 [ -n "${BASE_DIGEST}" ] || BASE_DIGEST="unknown"
 # 滚动 minor 固定取 major.minor（1.27.3 → 1.27，1.28rc1 → 1.28）
 MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2 | sed 's/[^0-9.].*$//')"
-# 预发布（1.28rc1 / 1.28beta2）只推 <go 版本> 与单架构标签：<major.minor> / latest
-# 是正式版的位置，不能被 RC 顶掉。
+# 预发布（1.28rc1 / 1.28beta2）：<major.minor> / latest 是正式版的位置，不能被 RC 顶掉；
+# 只额外滚一个同通道标签，以 Go 版本号为准：1.28rc1 → 1.28rc，1.28beta2 → 1.28beta。
 case "${GO_REAL}" in
-  *rc[0-9]* | *beta[0-9]*) PRE_RELEASE=yes ;;
-  *) PRE_RELEASE=no ;;
+  *rc[0-9]*) PRE_TAG="${MINOR}rc" ;;
+  *beta[0-9]*) PRE_TAG="${MINOR}beta" ;;
+  *) PRE_TAG="" ;;
 esac
+if [ -n "${PRE_TAG}" ]; then PRE_RELEASE=yes; else PRE_RELEASE=no; fi
 
 # ---------- 3.1 解析工具版本（层缓存的前提） ----------
 # 把 latest 变成具体版本号再传给 Dockerfile，缓存键才会跟着版本走。
@@ -508,6 +558,7 @@ info "GO_REAL      ${GO_REAL}"
 info "BASE_DIGEST  ${BASE_DIGEST}"
 info "MINOR        ${MINOR}"
 info "PRE_RELEASE  ${PRE_RELEASE}"
+info "PRE_TAG      ${PRE_TAG:-<无>}"
 info "STAMP        ${STAMP}"
 info "SOURCE       ${IMAGE_SOURCE}"
 info "BUILD_DATE   ${BUILD_DATE}"
@@ -789,7 +840,9 @@ label_version="$(docker image inspect \
 
 # ---------- 11. 提升可变标签（冒烟通过后才动） ----------
 if [ "${PRE_RELEASE}" = "yes" ]; then
-  info "预发布 ${STAMP}：只保留 ${IMAGE}:${STAMP} 与单架构标签，不提升 ${MINOR} / latest"
+  create_tag_with_retry "${IMAGE}:${PRE_TAG}" "${IMAGE}:${STAMP}" \
+    || die "提升 ${IMAGE}:${PRE_TAG} 失败（已重试 3 次）"
+  info "预发布 ${STAMP}：滚通道标签 ${IMAGE}:${PRE_TAG}，不提升 ${MINOR} / latest"
 else
   for tag in "${MINOR}" latest; do
     create_tag_with_retry "${IMAGE}:${tag}" "${IMAGE}:${STAMP}" \

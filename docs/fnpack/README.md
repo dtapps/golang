@@ -23,7 +23,7 @@ docker run --rm ghcr.io/dtapps/golang/fnpack:latest fnpack --help
 
 ## 地址与标签
 
-与基座同一套契约（`<go 版本>` / `<major.minor>` / `latest` / `<go 版本>-linux-{amd64,arm64}`）；标签里的版本是 **Go 版本**，fnpack 自身的版本不占标签，只记录在元数据 `fnpack_version` 里。`<major.minor>` / `latest` 只在基座对应标签已指向同一 digest 时提升，所以 fnpack 的移动标签永远不会跑到基座前面。完整契约见 [../common/tags.md](../common/tags.md)。
+与基座同一套契约（`<go 版本>` / `<major.minor>` / `latest` / `<minor>rc` / `<minor>beta` / `<go 版本>-linux-{amd64,arm64}`）；标签里的版本是 **Go 版本**，fnpack 自身的版本不占标签，只记录在元数据 `fnpack_version` 里。对应通道标签（正式版 `<major.minor>` / `latest`，预发布 `<minor>rc` / `<minor>beta`）只在基座对应标签已指向同一 digest 时提升，所以 fnpack 的移动标签永远不会跑到基座前面。完整契约见 [../common/tags.md](../common/tags.md)。
 
 ## 冒烟断言
 

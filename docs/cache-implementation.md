@@ -124,7 +124,7 @@ done
 
 ## 改造点四：在基础镜像里解析版本
 
-不要把解析写在 runner 上：runner 可能没装 go / curl / jq，还要自己处理模块路径转义。直接在基础镜像容器里跑，环境天然一致。`PLATFORM` 由 `STAGE` / `ARCH` 决定：`STAGE=build` 时是 `linux/<arch>`（原生节点，不跨架构），`STAGE=merge` 时固定 `linux/amd64`。
+不要把解析写在 runner 上：runner 可能没装 go / curl / jq，还要自己处理模块路径转义。直接在基础镜像容器里跑，环境天然一致。`PLATFORM` 由 `STAGE` / `ARCH` 决定：`STAGE=build` 时是 `linux/<arch>`（原生节点，不跨架构），`STAGE=merge` 时固定 `linux/amd64`。实际脚本把解析脚本 base64 编码后随 `sh -c` 传入（不走 stdin：CNB 上 `docker run -i ... sh -s <<EOF` 可能拿到空 stdin，导致所有工具静默回退 `latest`），并注入 `RESOLVE_PRE=${PRE_RELEASE:-no}`：正式版基座只取稳定版，预发布基座允许 rc/beta 参与 semver 取最高（同 base 下正式版优先，只有更高 base 的 rc 才胜出）。
 
 ```sh
 # 取解析结果：resolved_versions 是 KEY=VALUE 的换行列表
@@ -137,23 +137,29 @@ resolve_versions() {
     -e "GO_TOOL_MODULES=${GO_TOOL_MODULES}" \
     -e "GITHUB_MIRROR=${MIRROR}" \
     -e "NODE_MIRROR=${MIRROR}" \
-    -e "NPM_REGISTRY=${NPM_REGISTRY}"
+    -e "NPM_REGISTRY=${NPM_REGISTRY}" \
+    -e "RESOLVE_PRE=${PRE_RELEASE:-no}"
   if [ -n "${DOCKERFILE_GOPROXY}" ]; then
     set -- "$@" -e "GOPROXY=${DOCKERFILE_GOPROXY}"
   fi
   docker run "$@" "golang:${GO_REF}" sh -s <<'RESOLVE_EOF'
 set -eu
 
-# Go 工具：模块路径 → GOPROXY 上的最新 tag
+# Go 工具：模块路径 → GOPROXY 上的版本；每项独立解析，失败只影响自己
 for pair in ${GO_TOOL_MODULES}; do
   var="${pair%%=*}"
   mod="${pair#*=}"
-  ver="$(go list -m -f '{{.Version}}' "${mod}@latest")"
+  if [ "${RESOLVE_PRE:-no}" = "yes" ]; then
+    # -versions 列表里含 rc/beta，用 pick_highest（过滤 nightly / 伪版本，
+    # 按 semver 排序且同 base 正式版优先）挑选；@latest 永远不返回预发布
+    ver="$(go list -m -versions "${mod}" 2>/dev/null | tr ' ' '\n' | pick_highest || true)"
+  else
+    ver="$(go list -m -f '{{.Version}}' "${mod}@latest" 2>/dev/null || true)"
+  fi
   case "${ver}" in
-  v[0-9]*) : ;;
-  *) echo "无法解析 ${var}（${mod}@latest → ${ver:-空}）" >&2; exit 1 ;;
+  v[0-9]*) printf '%s=%s\n' "${var}" "${ver}" ;;
+  *) echo "无法解析 ${var}（${mod} → ${ver:-空}），该工具本次用 latest" >&2 ;;
   esac
-  printf '%s=%s\n' "${var}" "${ver}"
 done
 
 # 非 Go 工具：各自的上游索引。
@@ -167,18 +173,20 @@ v[0-9]*) printf 'UPX_VERSION=%s\n' "${upx_tag#v}" ;;
 *) echo "无法解析 UPX 版本（得到：${upx_tag:-空}）" >&2; exit 1 ;;
 esac
 
-# Node.js：dist/index.json 第一个非预发布版本（过滤 -alpha / -rc）
+# Node.js：dist/index.json 按新→旧取第一条；RESOLVE_PRE=yes 时不滤预发布
 if [ -n "${NODE_MIRROR:-}" ]; then NODE_BASE="${NODE_MIRROR%/}/nodejs.org/dist"; else NODE_BASE="https://nodejs.org/dist"; fi
 node_tag="$(curl -fsSL "${NODE_BASE}/index.json" \
   | grep -oE '"version"[[:space:]]*:[[:space:]]*"v[0-9][^"]*"' \
   | sed 's/.*"\(v[0-9][^"]*\)"$/\1/' \
-  | grep -v -- '-' | head -n 1)"
+  | { if [ "${RESOLVE_PRE:-no}" = "yes" ]; then cat; else grep -v -- '-'; fi; } \
+  | head -n 1)"
 case "${node_tag}" in
 v[0-9]*) printf 'NODE_VERSION=%s\n' "${node_tag#v}" ;;
 *) echo "无法解析 Node.js 版本（得到：${node_tag:-空}）" >&2; exit 1 ;;
 esac
 
-# npm 全局 CLI：npm registry 的 <pkg>@latest（pnpm 与三个部署 CLI）
+# npm 全局 CLI：pnpm 与三个部署 CLI。RESOLVE_PRE=yes 时读 dist-tags 并
+# 用 pick_highest_npm 取最高（同 base 正式版优先），否则读 <pkg>/latest
 for pair in \
   PNPM_VERSION=pnpm \
   EDGEONE_VERSION=edgeone \
@@ -186,12 +194,10 @@ for pair in \
   ESA_CLI_VERSION=esa-cli; do
   var="${pair%%=*}"
   pkg="${pair#*=}"
-  pkg_ver="$(curl -fsSL "${NPM_REGISTRY%/}/${pkg}/latest" \
-    | grep -oE '"version"[[:space:]]*:[[:space:]]*"[0-9][^"]*"' | head -n 1 \
-    | sed 's/.*"\([0-9][^"]*\)"$/\1/')"
+  pkg_ver="$(npm_version "${pkg}")"
   case "${pkg_ver}" in
   [0-9]*) printf '%s=%s\n' "${var}" "${pkg_ver}" ;;
-  *) echo "无法解析 ${pkg} 版本（得到：${pkg_ver:-空}）" >&2; exit 1 ;;
+  *) echo "无法解析 ${pkg} 版本（得到：${pkg_ver:-空}），本次用 latest" >&2 ;;
   esac
 done
 RESOLVE_EOF

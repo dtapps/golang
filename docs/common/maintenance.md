@@ -79,6 +79,8 @@ https://static2.fnnas.com/fnpack/fnpack-<版本>-linux-<arch>
 
 想先验证某个版本时，可以手动触发 CNB / GitHub 各自的 `build-fnpack` 并填 `fnpack_version`，确认产物可用后再改两份 Dockerfile 的默认值；不填则使用 Dockerfile 里的默认版本（当前 `1.3.4`，上游暂无 latest 查询接口，暂作为最新版本）。
 
+`version` 留空时脚本会动态跟随最新 Go：解析 `golang:1-trixie` 的最新正式版，再探测官方 RC 浮动通道 `golang:<下一 minor>-rc-trixie`（如 `golang:1.28-rc-trixie` → `go1.28rc1`），存在就切到 RC 构建并只滚 `<minor>rc` / `<minor>beta` 通道标签；显式填 `1.27` / `1.27.3` / `1.28rc1` 时跳过探测。预发布基座还会把工具 版本解析切到 `RESOLVE_PRE=yes`（`-versions` + `pick_highest`：同 base 正式版优先，只有更高 base 的 rc 才胜出）。
+
 ## 升级 wails3
 
 **通常什么都不用做**：两份 `Dockerfile.wails3` 的 `WAILS3_VERSION` 默认是 `latest`，每次定时构建都会先用 `go list -m github.com/wailsapp/wails/v3@latest` 解析上游最新稳定 tag，再 `go install` 那个具体版本。上游发了新版，第二天（CNB 04:05 / GitHub 04:05 UTC）自动进镜像，版本号会写进元数据 `wails3_version` 与徽章。
@@ -116,7 +118,7 @@ mygo 镜像里有两条独立的版本线，升级方式与 fyne 相同：手动
 
   ```bash
   go list -m -f '{{.Version}}' github.com/egoist/mygo@latest   # mygo CLI
-  npm view bun version                                         # bun
+  npm view bun version                                         # bun（预发布基座走 dist-tags + pick_highest_npm）
   ```
 
 - 升级 GTK3 / WebKitGTK 4.1 或无头运行库依赖时改两份 `Dockerfile.mygo` 的 apt 列表，并同步 `pkg-config --exists` 断言（`gtk+-3.0` / `webkit2gtk-4.1` 加 `gl` / `x11` / `xrandr` / `xcursor` / `xinerama` / `xi` / `xxf86vm` / `wayland-client` / `xkbcommon`）与 `ldconfig -p` 断言（`libgtk-3.so.0` / `libwebkit2gtk-4.1.so` / `libayatana-appindicator3.so.1`），两份 `build-mygo.sh` 的冒烟段也要跟着改。

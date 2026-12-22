@@ -68,7 +68,7 @@ ARG NODE_MIRROR=""
 # latest 的解析渠道（jq 在第 3 步安装）：
 #   UPX        releases.atom 第一个稳定 tag（不走 api.github.com：免认证、
 #              无 60 次/小时限速，且 DaoCloud 直接镜像该路径）
-#   Node       ${NODE_BASE}/index.json 第一个非预发布版本（过滤 -alpha/-rc）
+#   Node       ${NODE_BASE}/index.json 第一个非预发布版本（过滤 -alpha/-rc；预发布基座由 CI 传具体版本）
 #   nfpm       go install @latest（走 GOPROXY；钉版本格式 vX.Y.Z）
 #   GoReleaser go install @latest（v2 模块路径含 /v2；钉版本格式 v2.X.Y）
 #   Go 工具链  go install @latest（模块路径含 /v2、/v3，不会自动跳 major）
