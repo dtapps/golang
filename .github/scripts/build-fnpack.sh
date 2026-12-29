@@ -173,6 +173,11 @@ read_arg() (
 : "${REGISTRY_TOKEN:?缺少环境变量 REGISTRY_TOKEN（workflow 里传 secrets.GITHUB_TOKEN）}"
 
 version="${version:-}"
+pre_release="${pre_release:-auto}"
+case "${pre_release}" in
+  auto | stable | preview) : ;;
+  *) die "pre_release 只接受 auto / stable / preview，收到：${pre_release}" ;;
+esac
 fnpack_version="${fnpack_version:-}"
 # CACHE=off：关闭层缓存并强制全量重建
 CACHE="${CACHE:-on}"
@@ -300,7 +305,7 @@ printf '%s' "${GO_REAL}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?((rc|beta)[0-9]+)
 # <次版本>-rc-<debian> 浮动 tag（如 golang:1.28-rc-trixie → go1.28rc1）。
 # version 留空时探测它：存在就切到 RC 通道构建预发布版本，
 # 由后面的 PRE_TAG 逻辑只滚 1.28-rc，不顶替 1.27 / latest。
-if [ -z "${version}" ]; then
+if [ -z "${version}" ] && [ "${pre_release}" != "stable" ]; then
   NEXT_MINOR="$(printf '%s' "${GO_REAL}" | cut -d. -f1,2 | awk -F. '{printf "%d.%d", $1, $2 + 1}')"
   RC_REF="golang:${NEXT_MINOR}-rc-${DEBIAN_VERSION}"
   if docker buildx imagetools inspect "${RC_REF}" >/dev/null 2>&1; then
@@ -325,6 +330,20 @@ case "${GO_REAL}" in
   *) PRE_TAG="" ;;
 esac
 if [ -n "${PRE_TAG}" ]; then PRE_RELEASE=yes; else PRE_RELEASE=no; fi
+# RESOLVE_PRE 控制工具版本探测是否允许预发布：
+#   auto    = 跟随基座通道（当前行为）
+#   stable  = 强制只探测正式版；与显式预发布 version 冲突时直接报错
+#   preview = 允许预发布工具版本（Go 有 RC 通道时上面已切到 RC）
+case "${pre_release}" in
+  auto) RESOLVE_PRE="${PRE_RELEASE}" ;;
+  stable)
+    [ -z "${PRE_TAG}" ] \
+      || die "pre_release=stable 与预发布 version=${version} 冲突：请改填正式版 version，或 pre_release=auto / preview"
+    PRE_RELEASE=no
+    RESOLVE_PRE=no
+    ;;
+  preview) RESOLVE_PRE=yes ;;
+esac
 
 # ---------- 4. 时间戳与标签 ----------
 BUILD_DATE="$(git log -1 --format=%cI 2>/dev/null || true)"
@@ -341,6 +360,7 @@ info "GO_REAL        ${GO_REAL}"
 info "MINOR          ${MINOR}"
 info "PRE_RELEASE    ${PRE_RELEASE}"
 info "PRE_TAG        ${PRE_TAG:-<无>}"
+info "RESOLVE_PRE        ${RESOLVE_PRE}"
 info "STAMP          ${STAMP}"
 info "FNPACK         ${FNPACK_VERSION}"
 info "SOURCE         ${IMAGE_SOURCE}"

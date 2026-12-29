@@ -28,8 +28,10 @@ name: build-fyne
 
 on:
   schedule:
-    # 每天 06:05 UTC。GitHub 的 cron 只按 UTC 解析。
+    # 每天 06:05 UTC（stable 通道）。GitHub 的 cron 只按 UTC 解析。
     - cron: '5 6 * * *'
+    # 每天 06:35 UTC（preview 通道，比 stable 晚 30 分钟）。
+    - cron: '35 6 * * *'
   workflow_dispatch:
     inputs:
       version:
@@ -39,6 +41,17 @@ on:
         required: false
         default: ''
         type: string
+      pre_release:
+        # 控制本次探测的版本通道：auto 保持现有行为；stable 强制只探测正式版；preview 允许探测预发布版
+        description: '选填：版本通道。auto = 自动跟随 Go（Go 为 RC/beta 时工具版本也探测预发布）；stable = 全部只探测正式版（跳过 Go RC 通道）；preview = 工具版本探测允许预发布，并优先走
+          Go RC 通道'
+        required: false
+        default: auto
+        type: choice
+        options:
+          - auto
+          - stable
+          - preview
       fyne_version:
         description: '选填：fyne CLI 版本。留空 = 解析上游最新稳定 tag（如 v1.7.4）；也可填 v1.7.4 / 1.7.4 / v1.7.4-rc1'
         required: false
@@ -102,6 +115,8 @@ jobs:
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           version: ${{ inputs.version }}
+          pre_release: ${{ github.event.schedule == '35 6 * * *' && 'preview' || (github.event_name == 'schedule' && 'stable'
+            || inputs.pre_release) }}
           fyne_version: ${{ inputs.fyne_version }}
           STAGE: build
           ARCH: ${{ matrix.arch }}
@@ -126,6 +141,8 @@ jobs:
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           version: ${{ inputs.version }}
+          pre_release: ${{ github.event.schedule == '35 6 * * *' && 'preview' || (github.event_name == 'schedule' && 'stable'
+            || inputs.pre_release) }}
           fyne_version: ${{ inputs.fyne_version }}
           STAGE: merge
         # 必须 source：脚本里的 export、trap 与退出码都留在当前 shell
