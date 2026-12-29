@@ -98,10 +98,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     set -eux; \
     echo "[${TARGETPLATFORM:-unknown}] asuka 目标版本: ${ASUKA_VERSION}"; \
-    if ! command -v install-tool >/dev/null 2>&1 \
-    || ! install-tool asuka "${ASUKA_VERSION}"; then \
-      echo "[${TARGETPLATFORM:-unknown}] 官方二进制不可用，回退 go install（现场编译）"; \
-      go install -v "github.com/egoist/asuka/cmd/asuka@${ASUKA_VERSION}"; \
+    if ! command -v install-tool > /dev/null 2>&1 \
+        || ! install-tool asuka "${ASUKA_VERSION}"; then \
+        echo "[${TARGETPLATFORM:-unknown}] 官方二进制不可用，回退 go install（现场编译）"; \
+        go install -v "github.com/egoist/asuka/cmd/asuka@${ASUKA_VERSION}"; \
     fi; \
     command -v asuka; \
     echo "[${TARGETPLATFORM:-unknown}] --- asuka 安装的 ---"; \

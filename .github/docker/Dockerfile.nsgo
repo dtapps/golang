@@ -120,8 +120,8 @@ RUN set -eux; \
     ldconfig -p | grep -q 'libgstvideo-1\.0\.so\.0'; \
     command -v Xvfb; \
     command -v gst-inspect-1.0; \
-    gst-inspect-1.0 avdec_h264 >/dev/null; \
-    gst-inspect-1.0 avdec_aac >/dev/null; \
+    gst-inspect-1.0 avdec_h264 > /dev/null; \
+    gst-inspect-1.0 avdec_aac > /dev/null; \
     echo "[${TARGETPLATFORM:-unknown}] --- apt 包版本 ---"; \
     dpkg-query -W ${apt_packages}
 
@@ -135,10 +135,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     set -eux; \
     echo "[${TARGETPLATFORM:-unknown}] nsgo 目标版本: ${NSGO_VERSION}"; \
-    if ! command -v install-tool >/dev/null 2>&1 \
-    || ! install-tool nsgo "${NSGO_VERSION}"; then \
-      echo "[${TARGETPLATFORM:-unknown}] 官方二进制不可用，回退 go install（现场编译）"; \
-      go install -v "github.com/nsgo-dev/nsgo/cmd/nsgo@${NSGO_VERSION}"; \
+    if ! command -v install-tool > /dev/null 2>&1 \
+        || ! install-tool nsgo "${NSGO_VERSION}"; then \
+        echo "[${TARGETPLATFORM:-unknown}] 官方二进制不可用，回退 go install（现场编译）"; \
+        go install -v "github.com/nsgo-dev/nsgo/cmd/nsgo@${NSGO_VERSION}"; \
     fi; \
     command -v nsgo; \
     echo "[${TARGETPLATFORM:-unknown}] --- nsgo 安装的 ---"; \

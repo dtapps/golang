@@ -241,6 +241,7 @@ CNB_CLI_VERSION=cnb
 UPX_VERSION=upx
 NODE_VERSION=node
 PNPM_VERSION=pnpm
+CF_VERSION=cf
 EDGEONE_VERSION=edgeone
 WRANGLER_VERSION=wrangler
 ESA_CLI_VERSION=esa-cli
@@ -357,9 +358,10 @@ npm_version() (
   fi
 )
 
-# npm 全局 CLI：pnpm 与三个部署 CLI
+# npm 全局 CLI：pnpm 与四个部署 CLI
 for pair in \
   PNPM_VERSION=pnpm \
+  CF_VERSION=cf \
   EDGEONE_VERSION=edgeone \
   WRANGLER_VERSION=wrangler \
   ESA_CLI_VERSION=esa-cli; do
@@ -532,7 +534,7 @@ if [ -n "${PRE_TAG}" ]; then PRE_RELEASE=yes; else PRE_RELEASE=no; fi
 # 把 latest 变成具体版本号再传给 Dockerfile，缓存键才会跟着版本走。
 # 解析失败不阻断构建：回退 latest，由 Dockerfile 在构建时自行解析（缓存不生效）。
 DOCKERFILE_GOPROXY="$(read_env GOPROXY "$DOCKERFILE_GOLANG")"
-TOOL_VARS="$(dockerfile_tool_vars "$DOCKERFILE_GOLANG") UPX_VERSION NODE_VERSION PNPM_VERSION CNB_CLI_VERSION EDGEONE_VERSION WRANGLER_VERSION ESA_CLI_VERSION"
+TOOL_VARS="$(dockerfile_tool_vars "$DOCKERFILE_GOLANG") UPX_VERSION NODE_VERSION PNPM_VERSION CNB_CLI_VERSION EDGEONE_VERSION WRANGLER_VERSION ESA_CLI_VERSION CF_VERSION"
 
 # 自检：Dockerfile 里出现的 go install 版本变量都要在 GO_TOOL_MODULES 里登记
 missing_modules=""
@@ -743,7 +745,7 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     for b in go node npm pnpm git curl make jq tar gzip zip unzip pkg-config openssl sha256sum shasum upx nfpm \
       goreleaser sqlc ent entc golangci-lint govulncheck shfmt dockerfmt yamlfmt gojq \
       sql-formatter gotestsum markdownfmt jsonfmt gocover-cobertura gcov2lcov task gh cnb wixl \
-      edgeone wrangler esa-cli hugo; do
+      edgeone wrangler esa-cli cf hugo; do
       command -v "$b" >/dev/null 2>&1 || fail="$fail bin:$b"
     done
     # 时区生效：TZ=Asia/Shanghai 下偏移必须是 +0800（tzdata 已装且 zoneinfo 可用）
@@ -755,7 +757,7 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     # 挡不住装坏的二进制。--version / version / -v 逐个兜底，
     # 输出丢弃，仅以退出码计 fail。（openssl 用 version，--version 会失败后兜底）
     for b in node npm pnpm openssl sha256sum shasum upx nfpm goreleaser sqlc golangci-lint gojq shfmt gotestsum task gh cnb wixl \
-      edgeone wrangler esa-cli hugo; do
+      edgeone wrangler esa-cli cf hugo; do
       command -v "$b" >/dev/null 2>&1 || continue
       "$b" --version >/dev/null 2>&1 \
         || "$b" version >/dev/null 2>&1 \
@@ -778,7 +780,7 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     # npm 全局 CLI 不是 Go 编译的，--version 输出格式各异（edgeone 是整幅横幅），
     # 统一从全局 node_modules 的 package.json 取版本。
     npm_root="$(npm root -g 2>/dev/null || true)"
-    for p in edgeone wrangler esa-cli; do
+    for p in edgeone wrangler esa-cli cf; do
       printf "TOOLVER %s=%s\n" "$p" \
         "$(node -p "require(process.argv[1]).version" "$npm_root/$p/package.json" 2>/dev/null || true)"
     done

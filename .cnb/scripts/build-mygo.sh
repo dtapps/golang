@@ -55,6 +55,8 @@ BASE_WAIT_SECONDS=15
 # 层缓存按架构写到 <镜像>:buildcache-<arch>，mode=min 只导出最终镜像里已有的层（单阶段构建够用）
 CACHE_REF_SUFFIX="buildcache"
 CACHE_MODE="min"
+# CNB 在国内：下载 GitHub Release（bun 二进制）优先走 DaoCloud 镜像
+MIRROR="https://files.m.daocloud.io"
 # ---------- 输出助手 ----------
 info() { printf '  %s\n' "$*"; }
 # ---------- 心跳助手 ----------
@@ -514,6 +516,7 @@ if [ "${STAGE}" = "build" ]; then
       --build-arg "GOLANG_IMAGE=${IMAGE}:${STAMP}" \
       --build-arg "MYGO_VERSION=${MYGO_VERSION}" \
       --build-arg "BUN_VERSION=${BUN_VERSION}" \
+      --build-arg "GITHUB_MIRROR=${MIRROR}" \
       --build-arg "IMAGE_VERSION=${STAMP}" \
       --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
       --build-arg "VCS_REF=${VCS_REF}" \

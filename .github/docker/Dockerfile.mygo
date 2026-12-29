@@ -4,7 +4,7 @@
 # 在 Dockerfile.golang 产出的镜像之上做三件事：
 #   1. 安装 MyGo 应用需要的系统依赖（GTK 3 / WebKitGTK 4.1 开发包 + 无头运行库）
 #   2. go install mygo CLI
-#   3. npm 装上前端模板要用的 bun
+#   3. 装上前端模板要用的 bun（官方原生二进制）
 #
 # 两个平台各留一份：本文件（GitHub 侧）与 .cnb/docker/Dockerfile.mygo（CNB 侧），
 # 各自维护、不互相引用。
@@ -121,14 +121,39 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # 3. 安装 bun
 # mygo init 默认生成 Web 前端模板，模板的 dev / build 命令就是 bun run ...；
 # 不装 bun 时 mygo 只打印一行提示（对 mygo 自己来说是 optional），但默认模板跑不起来。
-# 基座镜像里已经有 node / npm（CNB 侧 npm 源已换成腾讯云），所以走 npm 装：
-# 基座把 wget 清掉了，GITHUB_MIRROR 也只对基座自身生效，下载 GitHub release 不可行。
-# npm 缓存目录挂在构建节点上，不进入镜像层。
-RUN --mount=type=cache,target=/root/.npm \
-    set -eux; \
-    echo "[${TARGETPLATFORM:-unknown}] bun 目标版本: ${BUN_VERSION}"; \
-    npm install -g --no-fund --no-audit --allow-scripts=bun "bun@${BUN_VERSION}"; \
-    test -x "$(command -v bun)"; \
+# 直接用官方 Release 原生二进制（bun-linux-x64.zip / bun-linux-aarch64.zip，tag 带 bun-v 前缀），
+# 不依赖 npm 或 Node.js；基座镜像自带 curl / unzip / file。
+RUN set -eux; \
+    case "$(uname -m)" in \
+        x86_64) BUN_ARCH="x64" ;; \
+        aarch64) BUN_ARCH="aarch64" ;; \
+        *) echo "[${TARGETPLATFORM:-unknown}] 不支持的架构: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    if [ "${BUN_VERSION}" = "latest" ] || [ -z "${BUN_VERSION}" ]; then \
+        BUN_VERSION="$(curl -fsSL https://registry.npmjs.org/bun/latest | jq -r .version)"; \
+    fi; \
+    BUN_VERSION="${BUN_VERSION#v}"; \
+    case "${BUN_VERSION}" in \
+        [0-9]*) : ;; \
+        *) echo "[${TARGETPLATFORM:-unknown}] 无法解析 bun 版本（BUN_VERSION=${BUN_VERSION}，得到：${BUN_VERSION:-空}）" >&2; exit 1 ;; \
+    esac; \
+    echo "[${TARGETPLATFORM:-unknown}] bun 版本解析为 ${BUN_VERSION}"; \
+    curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 20 -o /tmp/bun.zip \
+        "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-linux-${BUN_ARCH}.zip"; \
+    rm -rf /tmp/bun; mkdir -p /tmp/bun; \
+    unzip -q /tmp/bun.zip -d /tmp/bun; \
+    found="$(find /tmp/bun -type f -name bun | head -n 1)"; \
+    [ -n "${found}" ] || { echo "[${TARGETPLATFORM:-unknown}] 压缩包里找不到 bun" >&2; exit 1; }; \
+    install -m 0755 "${found}" /usr/local/bin/bun; \
+    BUN_VER="$(bun --version)"; \
+    if [ "${BUN_VER}" != "${BUN_VERSION}" ]; then \
+        echo "[${TARGETPLATFORM:-unknown}] bun 版本不符：期望 ${BUN_VERSION}，实际 ${BUN_VER}" >&2; exit 1; \
+    fi; \
+    case "$(file -b /usr/local/bin/bun)" in \
+        *ELF*) : ;; \
+        *) echo "[${TARGETPLATFORM:-unknown}] bun 不是原生二进制：$(file /usr/local/bin/bun)" >&2; exit 1 ;; \
+    esac; \
+    rm -rf /tmp/bun /tmp/bun.zip; \
     echo "[${TARGETPLATFORM:-unknown}] --- bun 安装的 ---"; \
     bun --version
 

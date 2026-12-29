@@ -145,10 +145,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     set -eux; \
     echo "[${TARGETPLATFORM:-unknown}] viva 目标版本: ${VIVA_VERSION}"; \
-    if ! command -v install-tool >/dev/null 2>&1 \
-    || ! install-tool viva "${VIVA_VERSION}"; then \
-      echo "[${TARGETPLATFORM:-unknown}] 官方二进制不可用，回退 go install（现场编译）"; \
-      go install -v "github.com/vivaui/viva/cmd/viva@${VIVA_VERSION}"; \
+    if ! command -v install-tool > /dev/null 2>&1 \
+        || ! install-tool viva "${VIVA_VERSION}"; then \
+        echo "[${TARGETPLATFORM:-unknown}] 官方二进制不可用，回退 go install（现场编译）"; \
+        go install -v "github.com/vivaui/viva/cmd/viva@${VIVA_VERSION}"; \
     fi; \
     command -v viva; \
     echo "[${TARGETPLATFORM:-unknown}] --- viva 安装的 ---"; \
