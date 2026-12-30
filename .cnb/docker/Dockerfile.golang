@@ -257,6 +257,7 @@ RUN set -eux; \
     wget -q -O /tmp/node.tar.xz "${NODE_URL}"; \
     tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1; \
     npm config set registry https://mirrors.cloud.tencent.com/npm/; \
+    npm config set allow-remote all; \
     if [ "${PNPM_VERSION}" = "latest" ] || [ -z "${PNPM_VERSION}" ]; then \
         PNPM_VERSION="$(curl -fsSL https://mirrors.cloud.tencent.com/npm/pnpm/latest | jq -r .version)"; \
     fi; \
